@@ -12,7 +12,7 @@ export function restaurantCard(restaurant) {
   const prepTime = Number(restaurant.preparationTimeMinutes);
   return `<a class="restaurant-card${closed ? ' is-closed' : ''}" href="/restaurants/${encodeURIComponent(restaurant._id)}">
     <div class="restaurant-media">
-      ${imageUrl ? `<img src="${h(imageUrl)}" alt="${h(restaurant.name)}" loading="lazy">` : '<div class="restaurant-placeholder" aria-hidden="true">🍽</div>'}
+      ${imageUrl ? `<img src="${h(imageUrl)}" alt="${h(restaurant.name)}" loading="lazy" decoding="async">` : '<div class="restaurant-placeholder" aria-hidden="true"><svg viewBox="0 0 80 64"><path d="M8 48h64M13 42a27 27 0 0 1 54 0H13ZM40 15V8m-5 0h10M25 55h30M22 33l7-8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>'}
       ${prepTime > 0 ? `<span class="prep-time">◷ ${h(prepTime)} মিনিট</span>` : ''}
       ${restaurant.offerLabel ? `<span class="restaurant-offer"><span aria-hidden="true">✦</span> ${h(restaurant.offerLabel)}</span>` : ''}
       ${closed ? `<div class="closed-overlay"><strong>সাময়িকভাবে বন্ধ</strong>${opensAt ? `<span>খুলবে: ${h(opensAt)}</span>` : '<span>আবার চালু হলে অর্ডার করতে পারবেন</span>'}</div>` : ''}

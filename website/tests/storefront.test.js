@@ -29,6 +29,16 @@ test("customer pages render public menus, preserve information pages and exclude
   }
   assert.equal((await request("/restaurants/missing")).status, 404);
 });
+test("redesigned homepage serves its lightweight local art and discovery controls", async () => {
+  const html = await (await request("/")).text();
+  assert.match(html, /id="bela-title"/);
+  assert.match(html, /id="coverage-banner"/);
+  assert.match(html, /data-location-open/);
+  assert.match(html, /foodbela-design\.css/);
+  for (const path of ["/css/foodbela-design.css", "/images/foodbela-feast.svg", "/js/storefront-states.mjs"]) {
+    assert.equal((await request(path)).status, 200, path);
+  }
+});
 test("BFF rejects cross-site writes and unknown backend paths", async () => {
   assert.equal((await request("/shop-api/cart/quote", { items: [] }, null, { origin: "https://evil.example" })).status, 403);
   assert.equal((await request("/shop-api/cart/quote", { items: [] }, null, { "X-Foodbela-Web": "" })).status, 403);

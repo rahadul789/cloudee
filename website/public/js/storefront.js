@@ -1,6 +1,7 @@
 import { zoneDealSlides, restaurantOfferLabel, menuItemAvailability } from './storefront-discovery.mjs';
 import { categoryScroller, bindCategoryScroll } from './category-scroll.mjs';
 import { restaurantCard } from './restaurant-card.mjs';
+import { discoveryState } from './storefront-states.mjs';
 import { escapeHtml as h, safeImage, cmsPath, validLocation, cartPayload, itemKey, validateSelections, money, statusLabel } from "./storefront-domain.mjs";
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -34,7 +35,20 @@ function coordsQuery() { return state.location ? new URLSearchParams({ latitude:
 function persistCart() { const mobileCount = $("#mobile-cart-count"); if (mobileCount) mobileCount.textContent = state.cart.items.reduce((sum, i) => sum + i.quantity, 0).toLocaleString("bn-BD"); save("foodbela-web-cart", state.cart); $("#cart-count").textContent = state.cart.items.reduce((sum, i) => sum + i.quantity, 0).toLocaleString("bn-BD"); }
 function invalidateQuote() { state.quote = null; state.quoteVersion++; }
 function image(url, alt = "", attrs = "") { const src = safeImage(url); return src ? `<img src="${h(src)}" alt="${h(alt)}" loading="lazy" ${attrs}>` : ""; }
-function empty(title, text = "") { return `<div class="empty-state"><h3>${h(title)}</h3><p class="muted">${h(text)}</p></div>`; }
+function empty(title, text = "", action = "", label = "", kind = "empty") {
+  return `<div class="empty-state" data-state="${h(kind)}"><span class="bela-state-symbol" aria-hidden="true">${kind === "outside" ? "⌖" : kind === "error" ? "!" : "✳"}</span><h3>${h(title)}</h3><p class="muted">${h(text)}</p>${action ? `<div class="bela-state-actions"><button type="button" class="primary" data-discovery-action="${h(action)}">${h(label)}</button>${kind === "outside" ? '<a class="bela-text-link" href="/areas">সার্ভিস এলাকা দেখুন</a>' : ''}</div>` : ""}</div>`;
+}
+function resetDiscovery() {
+  state.sortBy = ""; state.search = ""; $("#search").value = "";
+  $$("input[name=sort], input[name=cuisine]").forEach(input => input.checked = input.value === "");
+  setRestaurantFilter("all");
+}
+function updateCoverage(outside) {
+  const banner = $("#coverage-banner"); if (!banner) return;
+  banner.hidden = !outside;
+  banner.innerHTML = outside ? '<div><strong>আপনার নির্বাচিত ঠিকানা এখন ডেলিভারি এলাকার বাইরে।</strong><p>অন্য ঠিকানা বেছে নিন অথবা <a class="bela-text-link" href="/areas">সার্ভিস এলাকা দেখুন</a>।</p></div><button type="button" class="secondary" data-location-open>ঠিকানা পরিবর্তন</button>' : '';
+  $("#cms-content").hidden = outside;
+}
 function cardWithOffer(restaurant) { return restaurantCard({ ...restaurant, offerLabel: restaurantOfferLabel(restaurant._id, state.offers) }); }
 async function loadRestaurants(append = false) {
   const list = $("#restaurant-list"); if (!list) return;
@@ -43,17 +57,24 @@ async function loadRestaurants(append = false) {
   const requestedPage = append ? state.page + 1 : 1;
   const query = new URLSearchParams(coordsQuery());
   if (state.sortBy) query.set("sortBy", state.sortBy); query.set("search", state.search); query.set("filter", state.filter); query.set("page", requestedPage); query.set("pageSize", "18"); query.set("openStrict", "1");
-  if (!append) { list.setAttribute("aria-busy", "true"); $("#load-more").hidden = true; }
+  if (!append) {
+    state.listRestaurants = [];
+    list.setAttribute("aria-busy", "true"); $("#load-more").hidden = true;
+    list.innerHTML = '<p class="bela-loading-label" role="status">আপনার জন্য রেস্টুরেন্ট খুঁজছি…</p>' + '<div class="bela-skeleton" aria-hidden="true"></div>'.repeat(3);
+  }
   try {
     const result = await api(`/restaurants?${query}`);
     if (version !== state.homeVersion) return;
     state.listRestaurants = append ? [...(state.listRestaurants || []), ...(result.items || [])] : (result.items || []); const html = state.listRestaurants.map(cardWithOffer).join("");
-    list.innerHTML = html || empty(state.location ? "এই ঠিকানায় রেস্টুরেন্ট পাওয়া যায়নি" : "এখন রেস্টুরেন্ট পাওয়া যাচ্ছে না", state.search ? "অন্য খাবার বা রেস্টুরেন্টের নাম দিয়ে খুঁজুন।" : "ঠিকানা পরিবর্তন করে দেখুন অথবা কিছুক্ষণ পরে আবার চেষ্টা করুন।");
+    const display = discoveryState({ hasLocation: Boolean(state.location), search: state.search, filter: state.filter, result });
+    list.innerHTML = html || empty(display.title, display.text, display.action, display.label, display.kind);
+    notice("");
+    updateCoverage(display?.kind === "outside");
     state.page = requestedPage;
     $("#load-more").hidden = !result.hasNextPage;
     $("#coverage-note").textContent = state.location ? `নির্বাচিত ঠিকানা: ${state.location.address}` : "সঠিক কভারেজ দেখতে ডেলিভারির ঠিকানা নির্বাচন করুন।";
     $("#restaurant-title").textContent = state.search ? `“${state.search}” খুঁজছেন` : "সব রেস্টুরেন্ট";
-  } catch (error) { if (version === state.homeVersion) { notice(error.message); if (!append) list.innerHTML = empty("রেস্টুরেন্ট লোড হয়নি", "একটু পরে আবার চেষ্টা করুন।"); } }
+  } catch (error) { if (version === state.homeVersion) { notice(error.message); if (!append) { updateCoverage(false); list.innerHTML = empty("একটু সংযোগের সমস্যা হচ্ছে।", "রেস্টুরেন্ট লোড হয়নি। আপনার ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।", "retry", "আবার চেষ্টা করুন", "error"); } } }
   finally { if (version === state.homeVersion) list.removeAttribute("aria-busy"); }
 }
 let cmsVersion = 0, cleanupHomeArrows = () => {};
@@ -101,7 +122,11 @@ function clearSearch() {
   const url = new URL(location.href); url.searchParams.delete("search"); history.replaceState(null, "", url.pathname + url.search + url.hash);
   updateSearchControls(); void loadRestaurants(); $("#search").focus();
 }
-function updateLocationLabel() { $("#location-label").textContent = state.location?.address || "লোকেশন বাছাই করুন"; }
+function updateLocationLabel() {
+  $("#location-label").textContent = state.location?.address || "লোকেশন বাছাই করুন";
+  const note = $("#hero-location-note");
+  if (note) note.textContent = state.location ? `আপনার নির্বাচিত ঠিকানা: ${state.location.address}` : "আপনার ঠিকানায় ডেলিভারি আছে কি না, আগে দেখে নিন।";
+}
 async function openLocation() {
   if (state.busy) return;
   const form = $("#location-form");
@@ -118,7 +143,10 @@ async function openLocation() {
     }
     map.invalidateSize(); map.setView(center, 15);
     if (state.location) setPin(...center);
-  } else $("#location-status").textContent = "ম্যাপ লোড হয়নি। বর্তমান লোকেশন ব্যবহার করুন অথবা অক্ষাংশ ও দ্রাঘিমাংশ দিন।";
+  } else {
+    $("#location-status").textContent = "ম্যাপ লোড হয়নি। বর্তমান লোকেশন ব্যবহার করুন অথবা নিচে লোকেশনের স্থানাঙ্ক দিন।";
+    $(".bela-coordinate-fallback").open = true;
+  }
   $("#saved-locations").innerHTML = "";
   if (state.customer) try {
     const locations = await api("/locations");
@@ -138,6 +166,9 @@ $("#use-gps").addEventListener("click", () => {
     $("#location-status").textContent = `লোকেশন পাওয়া গেছে (প্রায় ${Math.round(position.coords.accuracy)} মিটার নির্ভুলতা)। পিন ও ঠিকানা যাচাই করে নিশ্চিত করুন।`;
   }, () => { $("#use-gps").disabled = false; $("#location-status").textContent = "লোকেশন পাওয়া যায়নি বা অনুমতি দেওয়া হয়নি। ম্যাপে জায়গা বাছাই করে ঠিকানা লিখুন।"; }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 });
 });
+$("#location-form").addEventListener("invalid", (event) => {
+  const fallback = event.target.closest("details"); if (fallback) fallback.open = true;
+}, true);
 $("#location-form").addEventListener("submit", async (event) => {
   event.preventDefault(); const data = Object.fromEntries(new FormData(event.currentTarget));
   const next = { address: data.address.trim(), addressDetails: data.addressDetails.trim(), latitude: Number(data.latitude), longitude: Number(data.longitude), label: "ডেলিভারির ঠিকানা", source: "manual" };
@@ -149,20 +180,25 @@ $("#location-form").addEventListener("submit", async (event) => {
 });
 async function loadRestaurant() {
   const id = location.pathname.split("/")[2];
+  const detail = $("#restaurant-detail"); detail.setAttribute("aria-busy", "true");
   try {
     const result = await api(`/restaurants/${encodeURIComponent(id)}?${coordsQuery()}`);
     state.restaurant = result.restaurant; state.menuItems = result.menuItems || [];
     const r = result.restaurant; const closed = r.availability ? !r.availability.isOpen : r.isOpen === false;
     const menuCategories = [...(result.categories || []), { _id: "__other", name: "অন্যান্য খাবার" }].map((category, index) => ({ ...category, anchor: `menu-category-${index}`, items: state.menuItems.filter(item => category._id === "__other" ? !(result.categories || []).some(c => c._id === item.categoryId) : item.categoryId === category._id) })).filter(category => category.items.length);
-    let html = `<section class="restaurant-hero"><div class="restaurant-cover">${image(r.coverImage?.url || r.logo?.url, r.name, 'decoding="async"')}<div class="cover-shade"></div></div><div class="restaurant-intro"><h1>${h(r.name)}</h1><p>${h(r.description || "")}</p><p class="muted">${h((r.cuisineTypes || []).join(" · "))}</p><span class="badge ${closed ? "closed" : ""}">${closed ? "এখন বন্ধ" : "এখন খোলা"}</span>${r.availability?.opensAtLabel && closed ? `<p>আবার খুলবে: ${h(r.availability.opensAtLabel)}</p>` : ""}${r.isServiceableForSelectedLocation === false ? '<p class="notice">এই ঠিকানায় এই রেস্টুরেন্টের ডেলিভারি পাওয়া যায় না।</p>' : ""}</div></section>`;
+    let html = `<section class="restaurant-hero"><div class="restaurant-cover">${image(r.coverImage?.url || r.logo?.url, r.name, 'decoding="async"')}<div class="cover-shade"></div></div><div class="restaurant-intro"><h1>${h(r.name)}</h1><p>${h(r.description || "")}</p><p class="muted">${h((r.cuisineTypes || []).join(" · "))}</p><span class="badge ${closed ? "closed" : ""}">${closed ? "এখন বন্ধ" : "এখন খোলা"}</span>${r.availability?.opensAtLabel && closed ? `<p>আবার খুলবে: ${h(r.availability.opensAtLabel)}</p>` : ""}${r.isServiceableForSelectedLocation === false ? '<div class="notice">এই ঠিকানায় এই রেস্টুরেন্টের ডেলিভারি পাওয়া যায় না। <button type="button" class="secondary" data-location-open>ঠিকানা পরিবর্তন করুন</button></div>' : ""}</div></section>`;
     html += `<div class="restaurant-menu-nav"><div class="menu-nav-heading"><strong>${h(r.name)}</strong><span class="muted">${menuCategories.length}টি ক্যাটাগরি</span></div>${categoryScroller(`<nav class="menu-category-tabs" data-category-track aria-label="খাবারের ক্যাটাগরি">${menuCategories.map((category, index) => `<a href="#${category.anchor}" ${index === 0 ? 'aria-current="true"' : ''}>${h(category.name)}</a>`).join("")}</nav>`, 'মেনু ক্যাটাগরি')}</div>`;
     for (const category of menuCategories) {
       const items = category.items;
       html += `<section class="menu-section" id="${category.anchor}"><h2 class="menu-category">${h(category.name)}</h2><div class="menu-grid">${items.map((item) => `<article class="menu-card"><div><h3>${h(item.name)}</h3><p>${h(item.description || "")}</p><strong>${money(item.markdown?.effectivePrice ?? item.basePrice)}</strong>${item.markdown?.hasMarkdown ? ` <del class="muted">${money(item.markdown.originalPrice)}</del>` : ""}<br>${menuItemButton(r, item)}</div>${image(item.images?.[0]?.url, item.name)}</article>`).join("")}</div></section>`;
     }
+    if (!menuCategories.length) html += empty("মেনুতে একটু বিরতি।", "এই রেস্টুরেন্টের খাবার এখনো দেখানো যাচ্ছে না। পরে আবার দেখুন অথবা অন্য রেস্টুরেন্ট বেছে নিন।");
     $("#restaurant-detail").innerHTML = html; setupRestaurantMotion();
     $$("[data-item]").forEach((b) => b.addEventListener("click", () => openItem(b.dataset.item)));
-  } catch (error) { notice(error.message); }
+  } catch (error) {
+    notice(error.message);
+    detail.innerHTML = empty("মেনু লোড হয়নি।", "ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন। অন্য রেস্টুরেন্ট দেখতে উপরের লিংকে ফিরতে পারেন।", "retry-menu", "আবার চেষ্টা করুন", "error");
+  } finally { detail.removeAttribute("aria-busy"); }
 }
 function menuItemButton(restaurant, item) {
   const status = menuItemAvailability(restaurant, item), tooltipId = `item-unavailable-${item._id}`;
@@ -422,6 +458,15 @@ async function loadOrders() {
   } catch (error) { if (error.status === 401) { state.customer = null; void loadOrders(); } else notice(error.message); }
 }
 $("#location-open").addEventListener("click", () => void openLocation());
+document.addEventListener("click", (event) => {
+  if (event.target.closest("[data-location-open]")) void openLocation();
+  const action = event.target.closest("[data-discovery-action]")?.dataset.discoveryAction;
+  if (action === "location") void openLocation();
+  if (action === "clear") clearSearch();
+  if (action === "reset") resetDiscovery();
+  if (action === "retry") void loadRestaurants();
+  if (action === "retry-menu") void loadRestaurant();
+});
 $("#auth-open").addEventListener("click", openAuth);
 $("#cart-open").addEventListener("click", () => void openCart());
 $("#mobile-cart-open").addEventListener("click", () => void openCart());
@@ -446,11 +491,7 @@ function setRestaurantFilter(value) {
 $("#restaurant-filter")?.addEventListener("change", event => setRestaurantFilter(event.currentTarget.value));
 $$("input[name=availability-filter]").forEach(input => input.addEventListener("change", () => setRestaurantFilter(input.value)));
 $$("input[name=sort]").forEach(input => input.addEventListener("change", () => { state.sortBy = input.value; void loadRestaurants(); }));
-$("#reset-filters")?.addEventListener("click", () => {
-  state.sortBy = ""; state.search = ""; $("#search").value = "";
-  $$("input[name=sort], input[name=cuisine]").forEach(input => input.checked = input.value === "");
-  setRestaurantFilter("all");
-});
+$("#reset-filters")?.addEventListener("click", resetDiscovery);
 $("#load-more")?.addEventListener("click", async (event) => { const button = event.currentTarget; button.disabled = true; await loadRestaurants(true); button.disabled = false; });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && page === "orders") void loadOrders(); });
 if (/Android/i.test(navigator.userAgent)) {
@@ -467,4 +508,4 @@ if (page === "home") { $("#search").value = state.search; $("#restaurant-filter"
 if (page === "restaurant") await loadRestaurant();
 if (page === "checkout") await renderCheckout();
 if (page === "orders") await loadOrders();
-if ((!state.location && ["home", "restaurant", "checkout"].includes(page)) || new URLSearchParams(location.search).get("location") === "1") void openLocation();
+if ((!state.location && ["restaurant", "checkout"].includes(page)) || new URLSearchParams(location.search).get("location") === "1") void openLocation();
