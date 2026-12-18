@@ -16,6 +16,7 @@ services:
       - "${HTTPS_PORT:-443}:443"
     volumes:
       - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./restaurants-websites/hellofuska:/srv/hellofuska:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

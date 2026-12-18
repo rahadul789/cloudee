@@ -47,26 +47,56 @@ export function hasBkashGatewayConfig() {
   );
 }
 
+/** bKash's documented API timeout. A shorter client timeout can mark a payment "failed"
+ *  while bKash is still completing it (customer charged, no order) — so we wait the full 30s
+ *  and, when there is still no answer, verify with Query Payment instead of guessing. */
+const BKASH_TIMEOUT_MS = 30_000;
+
+/**
+ * "No reliable answer" from bKash (timeout, network error, 5xx, non-JSON body). The payment
+ * state is UNKNOWN — callers must check it with Query Payment, never treat it as failed.
+ */
+export const BKASH_UNCERTAIN_CODE = "BKASH_GATEWAY_UNCERTAIN";
+
+export function isBkashUncertainError(error: unknown) {
+  return error instanceof AppError && error.code === BKASH_UNCERTAIN_CODE;
+}
+
 async function postBkashJson<T>(params: {
   url: string;
   headers?: Record<string, string>;
   body: Record<string, unknown>;
 }) {
-  const response = await fetchWithTimeout(params.url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...(params.headers ?? {}),
-    },
-    body: JSON.stringify(params.body),
-    timeoutMs: 8_000,
-  });
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(params.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(params.headers ?? {}),
+      },
+      body: JSON.stringify(params.body),
+      timeoutMs: BKASH_TIMEOUT_MS,
+    });
+  } catch {
+    throw new AppError(StatusCodes.BAD_GATEWAY, BKASH_UNCERTAIN_CODE, "bKash did not respond in time");
+  }
 
-  const rawText = await response.text();
-  const payload = rawText
-    ? (JSON.parse(rawText) as Record<string, unknown>)
-    : {};
+  const rawText = await response.text().catch(() => "");
+  let payload: Record<string, unknown> = {};
+  if (rawText) {
+    try {
+      payload = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      // An HTML/plain error page from a proxy — we can't tell what happened.
+      throw new AppError(StatusCodes.BAD_GATEWAY, BKASH_UNCERTAIN_CODE, "bKash returned an unreadable response");
+    }
+  }
+
+  if (response.status >= 500) {
+    throw new AppError(StatusCodes.BAD_GATEWAY, BKASH_UNCERTAIN_CODE, "bKash is temporarily unavailable");
+  }
 
   if (!response.ok) {
     throw new AppError(
@@ -98,14 +128,18 @@ async function postBkashJson<T>(params: {
   return payload as T;
 }
 
-async function grantBkashToken() {
-  const config = getBkashConfig();
+type BkashTokenResponse = { id_token: string; refresh_token?: string; expires_in?: number | string };
 
-  return postBkashJson<{
-    id_token: string;
-    refresh_token?: string;
-  }>({
-    url: `${config.baseUrl}/tokenized/checkout/token/grant`,
+// bKash id_tokens live ~1 hour. Re-granting for every call is discouraged (and can be throttled),
+// so the token is cached and refreshed shortly before it expires. One in-flight request at a time.
+let tokenCache: { idToken: string; refreshToken: string; expiresAt: number; baseUrl: string } | null = null;
+let tokenInFlight: Promise<{ id_token: string }> | null = null;
+const TOKEN_SAFETY_MS = 5 * 60_000;
+
+async function requestBkashToken(kind: "grant" | "refresh", refreshToken?: string) {
+  const config = getBkashConfig();
+  const response = await postBkashJson<BkashTokenResponse>({
+    url: `${config.baseUrl}/tokenized/checkout/token/${kind}`,
     headers: {
       username: config.username,
       password: config.password,
@@ -113,8 +147,48 @@ async function grantBkashToken() {
     body: {
       app_key: config.appKey,
       app_secret: config.appSecret,
+      ...(kind === "refresh" ? { refresh_token: refreshToken } : {}),
     },
   });
+  if (!response.id_token) {
+    throw new AppError(StatusCodes.BAD_GATEWAY, "BKASH_GATEWAY_ERROR", "bKash did not return a token");
+  }
+  const lifetimeMs = Math.max(60, Number(response.expires_in) || 3600) * 1000;
+  tokenCache = {
+    idToken: response.id_token,
+    refreshToken: response.refresh_token || refreshToken || "",
+    expiresAt: Date.now() + lifetimeMs,
+    baseUrl: config.baseUrl,
+  };
+  return { id_token: response.id_token };
+}
+
+async function grantBkashToken() {
+  const config = getBkashConfig();
+  if (tokenCache && tokenCache.baseUrl === config.baseUrl && tokenCache.expiresAt - TOKEN_SAFETY_MS > Date.now()) {
+    return { id_token: tokenCache.idToken };
+  }
+  if (!tokenInFlight) {
+    const cached = tokenCache && tokenCache.baseUrl === config.baseUrl ? tokenCache : null;
+    tokenInFlight = (async () => {
+      if (cached?.refreshToken) {
+        try {
+          return await requestBkashToken("refresh", cached.refreshToken);
+        } catch {
+          // refresh token expired / rejected → fall back to a fresh grant
+        }
+      }
+      return requestBkashToken("grant");
+    })().finally(() => {
+      tokenInFlight = null;
+    });
+  }
+  return tokenInFlight;
+}
+
+/** Drop the cached token (e.g. bKash said it's invalid) so the next call grants a new one. */
+export function resetBkashTokenCache() {
+  tokenCache = null;
 }
 
 export async function createBkashUrlPayment(params: {
@@ -155,6 +229,10 @@ export async function executeBkashPayment(paymentID: string) {
     paymentID: string;
     trxID?: string;
     transactionStatus?: string;
+    amount?: string;
+    currency?: string;
+    merchantInvoiceNumber?: string;
+    statusCode?: string;
     payerReference?: string;
     customerMsisdn?: string;
   }>({
@@ -181,6 +259,7 @@ export async function queryBkashPaymentStatus(paymentID: string) {
     currency?: string;
     statusCode?: string;
     statusMessage?: string;
+    merchantInvoiceNumber?: string;
     payerReference?: string;
     customerMsisdn?: string;
   }>({
@@ -246,11 +325,45 @@ export function isBkashCompletedTransaction(
   status: string,
   response: Record<string, unknown>,
 ) {
-  const normalized = status.trim().toLowerCase();
+  // Only bKash's own "Completed" status (with a trxID) counts as paid. A trxID by itself is
+  // NOT proof — it can be present on non-completed states.
   return (
-    ["completed", "success", "successful"].includes(normalized) ||
-    (typeof response.trxID === "string" && response.trxID.trim().length > 0)
+    status.trim().toLowerCase() === "completed" &&
+    typeof response.trxID === "string" &&
+    response.trxID.trim().length > 0
   );
+}
+
+/**
+ * Full check of an Execute / Query Payment response before we treat money as received:
+ * status Completed + trxID, same paymentID we created, same amount we charged, and (when bKash
+ * echoes it) the same merchantInvoiceNumber. Returns the reason when it does not match.
+ */
+export function verifyBkashCompletedPayment(
+  response: Record<string, unknown>,
+  expected: { paymentID: string; amount: number; merchantInvoiceNumber?: string },
+): { ok: true; trxID: string } | { ok: false; reason: string } {
+  const status = safeStringValue(response.transactionStatus);
+  if (!isBkashCompletedTransaction(status, response)) {
+    return { ok: false, reason: `Transaction status is "${status || "unknown"}", not Completed` };
+  }
+  const statusCode = safeStringValue(response.statusCode);
+  if (statusCode && statusCode !== "0000") {
+    return { ok: false, reason: `bKash status code ${statusCode}` };
+  }
+  const paymentID = safeStringValue(response.paymentID);
+  if (paymentID && paymentID !== expected.paymentID) {
+    return { ok: false, reason: "bKash paymentID does not match this checkout" };
+  }
+  const amount = Number.parseFloat(safeStringValue(response.amount));
+  if (!Number.isFinite(amount) || Math.abs(amount - expected.amount) > 0.01) {
+    return { ok: false, reason: `Paid amount ${safeStringValue(response.amount) || "missing"} does not match order total ${expected.amount.toFixed(2)}` };
+  }
+  const invoice = safeStringValue(response.merchantInvoiceNumber);
+  if (invoice && expected.merchantInvoiceNumber && invoice !== expected.merchantInvoiceNumber) {
+    return { ok: false, reason: "merchantInvoiceNumber does not match this checkout" };
+  }
+  return { ok: true, trxID: safeStringValue(response.trxID) };
 }
 
 export function isBkashTerminalFailedTransaction(status: string) {

@@ -23,6 +23,8 @@ import {
   executeBkashPayment,
   hasBkashGatewayConfig,
   isBkashCompletedTransaction,
+  isBkashUncertainError,
+  verifyBkashCompletedPayment,
   isBkashTerminalFailedTransaction,
   maskBkashWalletNumber,
   queryBkashPaymentStatus,
@@ -6236,6 +6238,9 @@ export async function initiateBkashPayment(params: {
   session.paymentAttemptId = attempt._id;
   await session.save();
 
+  // Unique per checkout (bKash echoes it back on Execute/Query — verified on callback).
+  session.merchantInvoiceNumber = `FB-${session.id}`;
+  await session.save();
   const callbackURL = `${env.BACKEND_PUBLIC_URL}${env.API_PREFIX}/customer/payments/bkash/callback?sessionId=${session.id}`;
 
   let createdPayment: Awaited<ReturnType<typeof createBkashUrlPayment>>;
@@ -6243,7 +6248,7 @@ export async function initiateBkashPayment(params: {
     createdPayment = await createBkashUrlPayment({
       amount: quote.pricing.total,
       payerReference,
-      merchantInvoiceNumber: `FB-${Date.now()}`,
+      merchantInvoiceNumber: session.merchantInvoiceNumber,
       callbackURL,
     });
   } catch (error) {
@@ -6438,9 +6443,9 @@ export async function handleBkashCallback(params: {
   status?: string;
   paymentID?: string;
 }) {
-  const session = await BkashSandboxPaymentSessionModel.findById(
-    params.sessionId,
-  );
+  const session = mongoose.Types.ObjectId.isValid(params.sessionId)
+    ? await BkashSandboxPaymentSessionModel.findById(params.sessionId)
+    : null;
   // Only a configured first-party origin is allowed; never accept a caller's return URL.
   const redirectUrlBase = getCustomerPaymentReturnBase({
     clientPlatform: session?.checkoutSnapshot?.clientPlatform,
@@ -6453,147 +6458,248 @@ export async function handleBkashCallback(params: {
     return `${redirectUrlBase}?status=failed`;
   }
 
-  if (
-    session.status === "confirmed" &&
-    params.paymentID &&
-    session.sandboxPaymentId === params.paymentID
-  ) {
-    await updateBkashPaymentAttempt(session.paymentAttemptId, {
-      event: "callback_duplicate_success",
-      status: "confirmed_paid",
-      paymentStatus: "paid",
-      paymentID: params.paymentID,
-      transactionId: session.transactionId ?? "",
-      walletNumber: session.walletNumber,
-      payerReference: session.payerReference ?? "",
-      customerMsisdn: session.customerMsisdn ?? "",
-      note: "bKash sent a duplicate success callback",
-      timestamps: { callbackAt: new Date() },
-    });
-    const orderId = await finalizeConfirmedBkashSessionOrder(session);
-    return appendBkashReturnParams(redirectUrlBase, {
+  const failedRedirect = (status: "failed" | "cancelled" | "expired") =>
+    `${redirectUrlBase}?status=${status}&sessionId=${session.id}&walletNumber=${encodeURIComponent(
+      session.walletNumber,
+    )}`;
+  const successRedirect = (orderId: string | null | undefined) =>
+    appendBkashReturnParams(redirectUrlBase, {
       status: "success",
       sessionId: session.id,
       transactionId: session.transactionId ?? "",
-      confirmedAt:
-        session.confirmedAt?.toISOString() ?? new Date().toISOString(),
+      confirmedAt: session.confirmedAt?.toISOString() ?? new Date().toISOString(),
       walletNumber: session.walletNumber,
       paymentID: session.sandboxPaymentId ?? "",
       orderId: orderId || undefined,
     });
+
+  // The callback must be about THE payment we created for this checkout. A different (or
+  // missing) paymentID is never executed and never changes the session — this blocks forged
+  // callbacks that try to confirm someone else's payment or cancel a paid checkout.
+  const createdPaymentId = session.sandboxPaymentId ?? "";
+  if (!createdPaymentId || !params.paymentID || params.paymentID !== createdPaymentId) {
+    await updateBkashPaymentAttempt(session.paymentAttemptId, {
+      event: "callback_payment_mismatch",
+      note: "Callback paymentID does not match this checkout — ignored",
+      metadata: { callbackStatus: params.status ?? "", callbackPaymentID: params.paymentID ?? "" },
+      timestamps: { callbackAt: new Date() },
+    });
+    if (session.status === "confirmed") {
+      return successRedirect(session.orderId ? String(session.orderId) : null);
+    }
+    return failedRedirect("failed");
   }
 
-  if (params.status !== "success" || !params.paymentID) {
-    session.status = params.status === "cancel" ? "cancelled" : "failed";
-    await session.save();
+  // Already paid (duplicate / replayed callback): never execute again, just show the result.
+  if (session.status === "confirmed") {
     await updateBkashPaymentAttempt(session.paymentAttemptId, {
-      event:
-        params.status === "cancel" ? "customer_cancelled" : "callback_failed",
-      status:
-        params.status === "cancel" ? "customer_cancelled" : "callback_failed",
-      paymentStatus: params.status === "cancel" ? "cancelled" : "failed",
+      event: "callback_duplicate",
+      note: `bKash sent another callback (${params.status || "unknown"}) for a paid checkout — ignored`,
+      timestamps: { callbackAt: new Date() },
+    });
+    const orderId = await finalizeConfirmedBkashSessionOrder(session);
+    return successRedirect(orderId);
+  }
+
+  // Another callback for this checkout is executing right now → wait for its result.
+  if (session.status === "processing") {
+    for (let waited = 0; waited < 35_000; waited += 1_000) {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      const fresh = await BkashSandboxPaymentSessionModel.findById(session.id);
+      if (fresh?.status === "confirmed") {
+        const orderId = await finalizeConfirmedBkashSessionOrder(fresh);
+        session.transactionId = fresh.transactionId;
+        session.confirmedAt = fresh.confirmedAt;
+        return successRedirect(orderId);
+      }
+      if (fresh && fresh.status !== "processing") return failedRedirect("failed");
+    }
+    // Still unknown — the scheduled reconciliation will settle it from bKash.
+    return failedRedirect("failed");
+  }
+
+  if (session.status !== "initiated") {
+    // cancelled / failed / expired earlier — a late callback can't revive it.
+    return failedRedirect(session.status === "expired" ? "expired" : "failed");
+  }
+
+  if (params.status !== "success") {
+    const cancelled = params.status === "cancel";
+    const claimed = await BkashSandboxPaymentSessionModel.findOneAndUpdate(
+      { _id: session._id, status: "initiated" },
+      { $set: { status: cancelled ? "cancelled" : "failed" } },
+      { new: true },
+    );
+    if (!claimed) return failedRedirect("failed");
+    await updateBkashPaymentAttempt(session.paymentAttemptId, {
+      event: cancelled ? "customer_cancelled" : "callback_failed",
+      status: cancelled ? "customer_cancelled" : "callback_failed",
+      paymentStatus: cancelled ? "cancelled" : "failed",
       orderFinalizationStatus: "not_applicable",
-      paymentID: params.paymentID ?? session.sandboxPaymentId ?? "",
+      paymentID: params.paymentID,
       failureStage: "callback",
-      failureReason:
-        params.status === "cancel"
-          ? "Customer cancelled checkout"
-          : `Callback returned ${params.status || "unknown"} status`,
-      reason:
-        params.status === "cancel"
-          ? "Customer cancelled checkout"
-          : `Callback returned ${params.status || "unknown"} status`,
+      failureReason: cancelled ? "Customer cancelled checkout" : `Callback returned ${params.status || "unknown"} status`,
+      reason: cancelled ? "Customer cancelled checkout" : `Callback returned ${params.status || "unknown"} status`,
       metadata: { callbackStatus: params.status ?? "" },
       timestamps: { callbackAt: new Date(), failedAt: new Date() },
     });
-    return `${redirectUrlBase}?status=${params.status === "cancel" ? "cancelled" : "failed"}&sessionId=${session.id}&walletNumber=${encodeURIComponent(
-      session.walletNumber,
-    )}`;
+    return failedRedirect(cancelled ? "cancelled" : "failed");
   }
 
   if (session.expiresAt.getTime() < Date.now()) {
-    session.status = "expired";
-    await session.save();
-    await updateBkashPaymentAttempt(session.paymentAttemptId, {
-      event: "payment_expired",
-      status: "expired",
-      paymentStatus: "expired",
-      orderFinalizationStatus: "not_applicable",
-      paymentID: params.paymentID,
-      failureStage: "expiry",
-      failureReason: "bKash callback arrived after checkout expiry",
-      reason: "bKash callback arrived after checkout expiry",
-      timestamps: { callbackAt: new Date(), failedAt: new Date() },
-    });
-    return `${redirectUrlBase}?status=expired&sessionId=${session.id}&walletNumber=${encodeURIComponent(
-      session.walletNumber,
-    )}`;
+    // The customer may still have paid → don't execute a stale checkout; let reconciliation
+    // check bKash and alert admin if money was taken.
+    const claimed = await BkashSandboxPaymentSessionModel.findOneAndUpdate(
+      { _id: session._id, status: "initiated" },
+      { $set: { status: "expired" } },
+      { new: true },
+    );
+    if (claimed) {
+      await updateBkashPaymentAttempt(session.paymentAttemptId, {
+        event: "payment_expired",
+        status: "expired",
+        paymentStatus: "expired",
+        orderFinalizationStatus: "not_applicable",
+        paymentID: params.paymentID,
+        failureStage: "expiry",
+        failureReason: "bKash callback arrived after checkout expiry",
+        reason: "bKash callback arrived after checkout expiry",
+        timestamps: { callbackAt: new Date(), failedAt: new Date() },
+      });
+    }
+    return failedRedirect("expired");
   }
 
+  // Claim the checkout atomically: only ONE success callback may execute this payment.
+  const claimed = await BkashSandboxPaymentSessionModel.findOneAndUpdate(
+    { _id: session._id, status: "initiated" },
+    { $set: { status: "processing" } },
+    { new: true },
+  );
+  if (!claimed) {
+    // Lost the race to a parallel callback → reuse the logic above on the fresh state.
+    return handleBkashCallback(params);
+  }
+
+  await updateBkashPaymentAttempt(session.paymentAttemptId, {
+    event: "callback_success",
+    status: "callback_success",
+    paymentStatus: "unpaid",
+    paymentID: params.paymentID,
+    metadata: { callbackStatus: params.status ?? "" },
+    timestamps: { callbackAt: new Date() },
+  });
+
+  const expected = {
+    paymentID: createdPaymentId,
+    amount: Number(session.amount),
+    merchantInvoiceNumber: session.merchantInvoiceNumber || undefined,
+  };
+
+  // Execute; if bKash gives no reliable answer (timeout / network / 5xx), ask Query Payment
+  // for the real state instead of assuming failure (the customer may already be charged).
+  let gatewayResponse: Record<string, unknown> | null = null;
+  let executeError: unknown = null;
   try {
-    await updateBkashPaymentAttempt(session.paymentAttemptId, {
-      event: "callback_success",
-      status: "callback_success",
-      paymentStatus: "unpaid",
-      paymentID: params.paymentID,
-      metadata: { callbackStatus: params.status ?? "" },
-      timestamps: { callbackAt: new Date() },
-    });
-    const executeResponse = await executeBkashPayment(params.paymentID);
-
-    session.status = "confirmed";
-    session.sandboxPaymentId = params.paymentID;
-    session.transactionId = executeResponse.trxID ?? "";
-    session.payerReference =
-      executeResponse.payerReference ?? session.payerReference ?? "";
-    session.customerMsisdn =
-      executeResponse.customerMsisdn ?? session.customerMsisdn ?? "";
-    session.confirmedAt = new Date();
-    await session.save();
-    await updateBkashPaymentAttempt(session.paymentAttemptId, {
-      event: "payment_executed",
-      status: "confirmed_paid",
-      paymentStatus: "paid",
-      paymentID: params.paymentID,
-      transactionId: executeResponse.trxID ?? "",
-      walletNumber: session.walletNumber,
-      payerReference: session.payerReference ?? "",
-      customerMsisdn: session.customerMsisdn ?? "",
-      providerResponse: executeResponse,
-      timestamps: {
-        executedAt: new Date(),
-        confirmedAt: session.confirmedAt,
-      },
-    });
-    const orderId = await finalizeConfirmedBkashSessionOrder(session);
-
-    return appendBkashReturnParams(redirectUrlBase, {
-      status: "success",
-      sessionId: session.id,
-      transactionId: session.transactionId,
-      confirmedAt: session.confirmedAt.toISOString(),
-      walletNumber: session.walletNumber,
-      paymentID: session.sandboxPaymentId ?? "",
-      orderId: orderId || undefined,
-    });
+    gatewayResponse = await executeBkashPayment(createdPaymentId);
   } catch (error) {
-    session.status = "failed";
-    await session.save();
-    await updateBkashPaymentAttempt(session.paymentAttemptId, {
-      event: "execute_failed",
-      status: "execute_failed",
-      paymentStatus: "failed",
-      orderFinalizationStatus: "not_applicable",
-      paymentID: params.paymentID,
-      failureStage: "execute_payment",
-      failureReason: getErrorMessage(error),
-      reason: getErrorMessage(error),
+    executeError = error;
+  }
+  // Execute failed for ANY reason → ask Query Payment (e.g. an earlier callback may already have
+  // executed it, so Execute now errors, yet the payment is Completed).
+  if (!gatewayResponse) {
+    try {
+      gatewayResponse = await queryBkashPaymentStatus(createdPaymentId);
+    } catch (queryError) {
+      if (isBkashUncertainError(executeError) || isBkashUncertainError(queryError)) {
+        // State unknown: keep the checkout open (attempt stays "callback_success"/unpaid) so the
+        // scheduled reconciliation settles it from bKash within minutes. Never mark it failed.
+        await BkashSandboxPaymentSessionModel.updateOne(
+          { _id: session._id, status: "processing" },
+          { $set: { status: "initiated" } },
+        );
+        await updateBkashPaymentAttempt(session.paymentAttemptId, {
+          event: "execute_uncertain",
+          note: "No reliable answer from bKash — will be verified by reconciliation",
+          reason: getErrorMessage(executeError ?? queryError),
+        });
+        return failedRedirect("failed");
+      }
+      gatewayResponse = null;
+      executeError = executeError ?? queryError;
+    }
+  }
+
+  const verification = gatewayResponse
+    ? verifyBkashCompletedPayment(gatewayResponse, expected)
+    : ({ ok: false, reason: getErrorMessage(executeError) } as const);
+
+  if (!verification.ok) {
+    const amountMismatch = /amount|invoice|paymentID/i.test(verification.reason) &&
+      safeStringValue(gatewayResponse?.transactionStatus).toLowerCase() === "completed";
+    await BkashSandboxPaymentSessionModel.updateOne(
+      { _id: session._id, status: "processing" },
+      { $set: { status: "failed" } },
+    );
+    const updatedAttempt = await updateBkashPaymentAttempt(session.paymentAttemptId, {
+      event: amountMismatch ? "payment_verification_mismatch" : "execute_failed",
+      status: amountMismatch ? "order_finalize_failed" : "execute_failed",
+      paymentStatus: amountMismatch ? "paid" : "failed",
+      orderFinalizationStatus: amountMismatch ? "failed" : "not_applicable",
+      paymentID: createdPaymentId,
+      transactionId: safeStringValue(gatewayResponse?.trxID),
+      failureStage: amountMismatch ? "verification" : "execute_payment",
+      failureReason: verification.reason,
+      reason: verification.reason,
+      providerResponse: gatewayResponse ?? undefined,
       timestamps: { failedAt: new Date() },
     });
-    return `${redirectUrlBase}?status=failed&sessionId=${session.id}&walletNumber=${encodeURIComponent(
-      session.walletNumber,
-    )}`;
+    // Money taken but it doesn't match this checkout → never create the order; admin reviews/refunds.
+    if (amountMismatch && updatedAttempt) {
+      enqueueAdminBkashPaidWithoutOrderAlert({
+        attempt: updatedAttempt.toObject(),
+        paymentID: createdPaymentId,
+        transactionId: safeStringValue(gatewayResponse?.trxID),
+        reason: `bKash payment does not match the checkout: ${verification.reason}`,
+        failureStage: "verification",
+      });
+    }
+    return failedRedirect("failed");
   }
+
+  const confirmedAt = new Date();
+  const confirmed = await BkashSandboxPaymentSessionModel.findOneAndUpdate(
+    { _id: session._id, status: "processing" },
+    {
+      $set: {
+        status: "confirmed",
+        transactionId: verification.trxID,
+        payerReference: safeStringValue(gatewayResponse?.payerReference) || session.payerReference || "",
+        customerMsisdn: safeStringValue(gatewayResponse?.customerMsisdn) || session.customerMsisdn || "",
+        confirmedAt,
+      },
+    },
+    { new: true },
+  );
+  const paidSession = confirmed ?? (await BkashSandboxPaymentSessionModel.findById(session._id));
+  if (!paidSession) return failedRedirect("failed");
+
+  await updateBkashPaymentAttempt(session.paymentAttemptId, {
+    event: "payment_executed",
+    status: "confirmed_paid",
+    paymentStatus: "paid",
+    paymentID: createdPaymentId,
+    transactionId: verification.trxID,
+    walletNumber: paidSession.walletNumber,
+    payerReference: paidSession.payerReference ?? "",
+    customerMsisdn: paidSession.customerMsisdn ?? "",
+    providerResponse: gatewayResponse ?? undefined,
+    timestamps: { executedAt: new Date(), confirmedAt },
+  });
+  const orderId = await finalizeConfirmedBkashSessionOrder(paidSession);
+  session.transactionId = paidSession.transactionId;
+  session.confirmedAt = paidSession.confirmedAt;
+  return successRedirect(orderId);
 }
 
 export async function reconcileBkashPaymentAttemptFromGateway(params: {
@@ -6653,7 +6759,37 @@ export async function reconcileBkashPaymentAttemptFromGateway(params: {
     },
   };
 
-  if (isBkashCompletedTransaction(transactionStatus, providerResponse)) {
+  // Paid on bKash — but only accept it if it is THIS checkout's payment for the right amount.
+  const reconcileCheck = isBkashCompletedTransaction(transactionStatus, providerResponse)
+    ? verifyBkashCompletedPayment(providerResponse, { paymentID, amount: Number(attempt.amount) })
+    : null;
+  if (reconcileCheck && !reconcileCheck.ok) {
+    const mismatchAttempt = await updateBkashPaymentAttempt(attempt._id, {
+      event: "gateway_reconcile_mismatch",
+      status: "order_finalize_failed",
+      paymentStatus: "paid",
+      orderFinalizationStatus: "failed",
+      paymentID,
+      transactionId,
+      failureStage: "verification",
+      failureReason: reconcileCheck.reason,
+      reason: reconcileCheck.reason,
+      timestamps: { failedAt: new Date() },
+      ...providerEvent,
+    });
+    if (mismatchAttempt) {
+      enqueueAdminBkashPaidWithoutOrderAlert({
+        attempt: mismatchAttempt.toObject(),
+        paymentID,
+        transactionId,
+        reason: `bKash payment does not match the checkout: ${reconcileCheck.reason}`,
+        failureStage: "verification",
+      });
+    }
+    return { status: "paid_without_order", paymentID, transactionId, orderId: "", attempt: mismatchAttempt?.toObject?.() ?? null };
+  }
+
+  if (reconcileCheck?.ok) {
     let session = attempt.sessionId
       ? await BkashSandboxPaymentSessionModel.findById(attempt.sessionId)
       : null;

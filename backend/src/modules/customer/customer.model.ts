@@ -328,9 +328,13 @@ const bkashSandboxPaymentSessionSchema = new Schema(
     voucherCode: { type: String, default: "" },
     status: {
       type: String,
-      enum: ["initiated", "confirmed", "cancelled", "failed", "expired"],
+      // processing = a success callback claimed this session and is executing/verifying it
+      // (stops a duplicate callback from executing the same payment twice).
+      enum: ["initiated", "processing", "confirmed", "cancelled", "failed", "expired"],
       default: "initiated"
     },
+    // Unique per checkout (FB-<sessionId>); bKash echoes it back and we verify it matches.
+    merchantInvoiceNumber: { type: String, default: "", trim: true },
     orderId: { type: Schema.Types.ObjectId, ref: "Order", default: null },
     usedAt: { type: Date, default: null },
     transactionId: { type: String, default: "" },

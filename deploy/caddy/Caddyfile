@@ -24,6 +24,14 @@ api.foodbela.com {
 	reverse_proxy backend:5000
 }
 
+hellofuska.foodbela.com {
+	root * /srv/hellofuska
+	encode zstd gzip
+	file_server {
+		index Hello_Fuska.html
+	}
+}
+
 owner.foodbela.com {
 	import api_proxy
 
