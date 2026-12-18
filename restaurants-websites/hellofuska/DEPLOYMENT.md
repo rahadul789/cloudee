@@ -20,3 +20,8 @@ The root Docker Compose setup serves `Hello_Fuska.html` at
 
 Ports 80 and 443 must reach Caddy for HTTPS certificate issuance.
 After later HTML edits, upload the updated HTML; no image build is needed.
+
+Upload the `assets/` directory alongside the HTML. Images use content hashes
+in their filenames and are cached for one year. When changing an image, use
+a new filename so visitors receive the updated version. HTML is compressed
+by Caddy and does not receive this long-lived asset cache policy.
