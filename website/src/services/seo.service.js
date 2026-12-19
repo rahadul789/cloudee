@@ -23,13 +23,6 @@ const staticPageDefinitions = {
     priority: "0.9",
     changefreq: "daily",
   },
-  foodbela: {
-    path: "/foodbela",
-    title: "Foodbela সেবা, পার্টনার ও রাইডার তথ্য",
-    description: "Foodbela সেবা, অ্যাপ, রেস্টুরেন্ট পার্টনারশিপ ও রাইডার আবেদন সম্পর্কে জানুন।",
-    priority: "0.6",
-    changefreq: "monthly",
-  },
   download: {
     path: "/download",
     title: "Download Foodbela App | Foodbela অ্যাপ ডাউনলোড",
@@ -69,14 +62,6 @@ const staticPageDefinitions = {
       "Read how Foodbela collects, uses, shares, protects, and deletes customer app data including account, location, order, payment, support, analytics, and notification data.",
     priority: "0.45",
     changefreq: "monthly",
-  },
-  areas: {
-    path: "/areas",
-    title: "Foodbela Service Areas | Local food delivery coverage",
-    description:
-      "Foodbela কোন কোন এলাকায় খাবার ডেলিভারি, রেস্টুরেন্ট পার্টনারশিপ এবং রাইডার অনবোর্ডিং দিচ্ছে তা দেখুন।",
-    priority: "0.85",
-    changefreq: "weekly",
   },
 };
 
@@ -394,41 +379,15 @@ function buildPageSeo(req, settings = {}, pageKey = "home", options = {}) {
     canonicalUrl,
     robots: options.noindex ? "noindex,follow" : "index,follow,max-image-preview:large",
     ogType: options.ogType || "website",
-    ogImageUrl: getOgImageUrl(settings),
+    ogImageUrl: options.ogImageUrl || getOgImageUrl(settings),
     keywords:
       options.keywords ||
-      "Foodbela, Food Bela, Food Bella, Foodblea, Fodbela, Foodbila, Fudbela, Foodbelaa, Foodvela, food delivery, Netrakona food delivery, Netrokona food delivery",
+      "Foodbela, ফুডবেলা, food delivery, অনলাইন খাবার অর্ডার",
     siteName: "Foodbela",
     locale: "bn_BD",
     googleSiteVerification: normalizeText(settings.googleSiteVerification),
     structuredDataJson: safeJsonLd(structuredData.length === 1 ? structuredData[0] : structuredData),
   };
-}
-
-function buildAreasIndexSeo(req, settings = {}) {
-  const activeAreas = (settings.serviceAreas || [])
-    .filter((area) => area && area.name && area.status === "active")
-    .map((area) => ({ name: area.name, path: getAreaCanonicalPath(area.name) }));
-
-  return buildPageSeo(req, settings, "areas", {
-    canonicalPath: "/areas",
-    breadcrumbs: [{ name: "Service areas", path: "/areas" }],
-    structuredData: [
-      buildItemListSchema(settings, "Foodbela service areas", activeAreas),
-      {
-        "@context": "https://schema.org",
-        "@type": "Service",
-        name: "Foodbela local food delivery coverage",
-        serviceType: "Food delivery",
-        provider: {
-          "@type": "Organization",
-          name: "Foodbela",
-          url: getPublicSiteUrl(settings),
-        },
-        areaServed: activeAreas.map((area) => area.name),
-      },
-    ],
-  });
 }
 
 function buildAreaSeo(req, settings = {}, area) {
@@ -493,10 +452,10 @@ function buildAreaIntentSeo(req, settings = {}, area, intent = "restaurants", re
     .filter((restaurant) => restaurant && restaurant.name)
     .map((restaurant) => ({
       name: restaurant.name,
-      path: intentConfig.path,
+      path: restaurant.id ? `/restaurants/${encodeURIComponent(restaurant.id)}` : intentConfig.path,
     }));
 
-  return buildPageSeo(req, settings, "areas", {
+  return buildPageSeo(req, settings, "catalog", {
     canonicalPath: intentConfig.path,
     title: intentConfig.title,
     description: intentConfig.description,
@@ -531,7 +490,7 @@ function xmlEscape(value) {
     .replace(/"/g, "&quot;");
 }
 
-function buildSitemapXml(settings = {}) {
+function buildSitemapXml(settings = {}, restaurants = []) {
   // A settings fetch or a new crawl is not evidence that every page changed.
   const staticUrls = Object.values(staticPageDefinitions).map((page) => ({
     loc: absoluteUrl(settings, page.path),
@@ -562,7 +521,11 @@ function buildSitemapXml(settings = {}) {
         priority: "0.7",
       },
     ]);
-  const urls = [...staticUrls, ...areaUrls];
+  const restaurantUrls = [...new Set(restaurants.map(r => r.id).filter(Boolean))].map(id => ({
+    loc: absoluteUrl(settings, `/restaurants/${encodeURIComponent(id)}`),
+    changefreq: "daily", priority: "0.85",
+  }));
+  const urls = [...staticUrls, ...areaUrls, ...restaurantUrls];
   const body = urls
     .map(
       (url) => `  <url>
@@ -597,7 +560,7 @@ module.exports = {
   absoluteUrl,
   buildAreaIntentSeo,
   buildAreaSeo,
-  buildAreasIndexSeo,
+  buildItemListSchema,
   buildPageSeo,
   buildRobotsTxt,
   buildSitemapXml,

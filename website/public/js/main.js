@@ -363,7 +363,7 @@
       formCuisine: "খাবারের ধরন",
       formCuisinePlaceholder: "বার্গার, বিরিয়ানি, ডেজার্ট, ক্যাফে...",
       formVehicle: "যানবাহনের ধরন",
-      formChooseArea: "একটি সার্ভিস এলাকা বেছে নিন",
+      formChooseArea: "শহর বা এলাকার নাম লিখুন",
       formChooseOne: "একটি বেছে নিন",
       vehicleBike: "বাইক",
       vehicleCycle: "সাইকেল",
@@ -776,7 +776,7 @@
       formCuisine: "Cuisine type",
       formCuisinePlaceholder: "Burger, biryani, dessert, cafe...",
       formVehicle: "Vehicle type",
-      formChooseArea: "Choose a service area",
+      formChooseArea: "Type your city or area",
       formChooseOne: "Choose one",
       vehicleBike: "Bike",
       vehicleCycle: "Cycle",
@@ -1424,23 +1424,36 @@
   });
 
   document.querySelectorAll("[data-lead-form]").forEach((form) => {
-    const areaSelect = form.querySelector('[name="area"]');
-    if (areaSelect) {
-      areaSelect.addEventListener("change", () => {
-        try {
-          const selectedArea = String(areaSelect.value || "").trim();
-          if (selectedArea) {
-            localStorage.setItem("foodbela-selected-area", selectedArea);
-          }
-        } catch {
-          return undefined;
+    const areaInput = form.querySelector('input[name="area"]');
+    const areaNames = areaInput ? JSON.parse(areaInput.dataset.areas) : [];
+    const areaKey = name => name.trim().toLowerCase().replace(/নেত্রকো[নণ]া|netrokona/g, "netrakona");
+    const matchArea = value => areaNames.find(name => areaKey(name) === areaKey(value));
+    if (areaInput) {
+      areaInput.addEventListener("input", () => {
+        areaInput.setCustomValidity("");
+        const query = areaKey(areaInput.value);
+        const matches = query ? areaNames.filter(name => areaKey(name).includes(query)) : [];
+        areaInput.list.replaceChildren(...matches.map(name => new Option(name, name)));
+      });
+      form.addEventListener("reset", () => areaInput.list.replaceChildren());
+      areaInput.addEventListener("change", () => {
+        const selectedArea = matchArea(areaInput.value);
+        if (selectedArea) {
+          try { localStorage.setItem("foodbela-selected-area", selectedArea); } catch { /* Storage is optional. */ }
         }
-        return undefined;
       });
     }
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      const matchedArea = areaInput && matchArea(areaInput.value);
+      if (areaInput && areaNames.length && !matchedArea) {
+        areaInput.setCustomValidity(currentLanguage === "bn"
+          ? "শহর বা এলাকার নাম লিখে তালিকা থেকে বেছে নিন।"
+          : "Type your city or area and choose a match from the list.");
+        areaInput.reportValidity();
+        return;
+      }
 
       const status = form.querySelector("[data-form-status]");
       const submit = form.querySelector("button[type='submit']");
@@ -1473,6 +1486,7 @@
         formData.set("visitorId", visitorId);
         formData.set("sessionId", sessionId);
         if (formData.get("area")) {
+          if (matchedArea) formData.set("area", matchedArea);
           try {
             localStorage.setItem(
               "foodbela-selected-area",

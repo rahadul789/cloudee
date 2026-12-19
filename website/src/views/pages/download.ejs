@@ -3,8 +3,6 @@
 <%
   const appInstallUrl = websiteSettings.playStoreUrl || websiteSettings.appDownloadUrl || "/download";
   const appInstallIsExternal = appInstallUrl.startsWith("http");
-  const qrInstallTarget = appInstallUrl.startsWith("http") ? appInstallUrl : `https://foodbela.com${appInstallUrl}`;
-  const qrInstallUrl = encodeURIComponent(qrInstallTarget);
   const videoOrientation = websiteSettings.customerVideoOrientation === "landscape" ? "landscape" : "portrait";
 %>
 
@@ -35,7 +33,7 @@
   <div class="download-guide-visual">
     <div class="download-qr-card gs-fade">
       <img
-        src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=12&data=<%= qrInstallUrl %>"
+        src="/download/qr.svg"
         alt="Foodbela app install QR code"
         loading="lazy"
       />

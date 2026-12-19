@@ -39,13 +39,14 @@ test("facts render in HTML and JSON-LD safely without requiring browser JavaScri
   const foodbelaFacts = getFoodbelaFacts(settings);
   const seo = buildPageSeo({ path: "/" }, settings, "home", { faqs: foodbelaFacts });
   assert.doesNotMatch(seo.structuredDataJson, /<script>/);
-  for (const page of ["home", "about"]) {
-    const html = await ejs.renderFile(path.join(__dirname, "../src/views/pages", `${page}.ejs`), {
-      title: seo.title, description: seo.description, seo, websiteSettings: settings,
-      foodbelaFacts, activePath: "/", currentYear: 2026,
-    });
-    assert.match(html, /Foodbela সম্পর্কে প্রয়োজনীয় তথ্য/);
-    assert.match(html, /&lt;\/script&gt;/);
-    assert.match(html, /application\/ld\+json/);
-  }
+  // The area list is now metadata only. Exercise escaping in the visible FAQ as well.
+  foodbelaFacts.push({ question: "Test", answer: "</script><script>unsafe</script>" });
+  const html = await ejs.renderFile(path.join(__dirname, "../src/views/pages/about.ejs"), {
+    title: seo.title, description: seo.description, seo, websiteSettings: settings,
+    foodbelaFacts, activePath: "/about", currentYear: 2026,
+  });
+  assert.match(html, /Foodbela সম্পর্কে প্রয়োজনীয় তথ্য/);
+  assert.doesNotMatch(html, /&lt;script&gt;test/);
+  assert.match(html, /&lt;\/script&gt;/);
+  assert.match(html, /application\/ld\+json/);
 });

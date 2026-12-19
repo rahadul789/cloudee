@@ -6,10 +6,10 @@
   <div class="cards-grid">
     <% foodbelaFacts.forEach((fact) => { %>
       <article class="bento-card">
-        <h3><%= fact.question %></h3>
-        <p><%= fact.answer %></p>
+        <h3><%= fact.displayQuestion || fact.question %></h3>
+        <p><%= fact.displayAnswer || fact.answer %></p>
       </article>
     <% }) %>
   </div>
-  <p><a href="/areas">সার্ভিস এলাকা দেখুন</a> · <a href="/download">Foodbela অ্যাপ ডাউনলোড</a> · <a href="/contact">যোগাযোগ করুন</a></p>
+  <p><a href="/download">Foodbela অ্যাপ ডাউনলোড</a> · <a href="/contact">যোগাযোগ করুন</a></p>
 </section>

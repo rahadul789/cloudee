@@ -11,8 +11,12 @@ function createFixture() {
   const ok = (res, data) => res.json({ data });
   app.get("/api/v1/website/settings", (_req,res) => ok(res, { siteUrl: "https://foodbela.com", serviceAreas: [{ name: "Netrakona", status: "active" }], websiteModalEnabled: false }));
   app.get("/api/v1/public/content", (_req,res) => ok(res, { operations: { payments: { bkashEnabled: true } } }));
+  app.get("/api/v1/website/area-restaurants", (_req,res) => ok(res, { items: [restaurant] }));
   app.get("/api/v1/customer/discovery/home", (req,res) => ok(res, { homeCms: { homeCategories: { isActive: true, title: "পছন্দের খাবার", items: [{ label: "বিরিয়ানি", searchQuery: "বিরিয়ানি", isActive: true }] }, offerStrip: { isActive: true, mode: "promo_block", title: req.query.latitude ? "আপনার জোনের অফার" : "আজকের অফার", subtitle: "CMS থেকে পরীক্ষার কনটেন্ট", ctaLabel: "রেস্টুরেন্ট দেখুন", ctaPath: "/(tabs)/browse" }, restaurantSections: { featured: { isActive: true, title: "বিশেষ রেস্টুরেন্ট" } } }, featuredRestaurants: [restaurant], nearbyRestaurants: [], activeOffers: [] }));
-  app.get("/api/v1/customer/restaurants/search", (req,res) => ok(res, { items: req.query.latitude === "0" ? [] : [restaurant], page: 1, total: 1, hasNextPage: false }));
+  app.get("/api/v1/customer/restaurants/search", (req,res) => {
+    const items = req.query.latitude === "0" || req.query.search === "missing" ? [] : [restaurant];
+    ok(res, { items, areaHasRestaurants: items.length > 0, page: 1, total: items.length, hasNextPage: false });
+  });
   app.get("/api/v1/customer/restaurants/:id", (req,res) => req.params.id === restaurant._id ? ok(res, { restaurant, categories: [{ _id: "main", name: "প্রধান খাবার" }], menuItems: [menuItem], activeOffers: [] }) : res.status(404).json({ message: "Not found" }));
   app.post("/api/v1/customer/auth/phone/start", (req,res) => ok(res, { flow: req.body.useOtp ? "otp" : "password", phone: req.body.phone, verificationSessionId: "otp-session-test", resendAvailableInSeconds: 1 }));
   app.post("/api/v1/customer/auth/phone/otp/verify", (req,res) => req.body.otpCode === "1234" ? ok(res, { verificationSessionId: "verified-test" }) : res.status(400).json({ message: "Invalid OTP" }));

@@ -7,7 +7,8 @@ const {
 const {
   buildAreaIntentSeo,
   buildAreaSeo,
-  buildAreasIndexSeo,
+  absoluteUrl,
+  getAreaCanonicalPath,
   buildPageSeo,
   buildRobotsTxt,
   buildSitemapXml,
@@ -68,18 +69,28 @@ router.get("/robots.txt", (req, res) => {
   res.type("text/plain").send(buildRobotsTxt(getSettings(res)));
 });
 
-router.get("/sitemap.xml", (req, res) => {
-  res.type("application/xml").send(buildSitemapXml(getSettings(res)));
+router.get("/sitemap.xml", async (req, res, next) => {
+  try {
+    const settings = getSettings(res);
+    const areas = (settings.serviceAreas || []).filter(area => area.status === "active");
+    const lists = await Promise.all(areas.map(area => getAreaRestaurants(area.name, 60)));
+    res.set("Cache-Control", "public, max-age=900").type("application/xml").send(buildSitemapXml(settings, lists.flat()));
+  } catch (error) { next(error); }
 });
 
-router.get("/foodbela", (req, res) => {
-  const foodbelaFacts = getFoodbelaFacts(getSettings(res));
-  renderSeoPage(req, res, "pages/home", "home", {
-    canonicalPath: "/foodbela",
-    faqs: foodbelaFacts,
-    viewData: { foodbelaFacts },
-  });
+router.get("/llms.txt", (req, res) => {
+  const settings = getSettings(res);
+  const links = [
+    ["Order food online", "/"], ["Restaurants and menus", "/restaurants"],
+    ...(settings.serviceAreas || []).filter(a => a.status === "active").map(a => [a.name + " food delivery", getAreaCanonicalPath(a.name)]),
+    ["About Foodbela", "/about"], ["Support", "/contact"], ["Android app", "/download"], ["Public pages", "/sitemap.xml"],
+  ];
+  res.type("text/plain").send("# Foodbela — ফুডবেলা\n\n> Food delivery in Bangladesh. Delivery eligibility, fees and availability depend on the selected address and time. Check the current menu and checkout before ordering.\n\n" +
+    links.map(([label, path]) => `- [${label.replace(/[\r\n\[\]]/g, " ")}](${absoluteUrl(settings, path)})`).join("\n") + "\n");
 });
+
+router.get("/foodbela", (_req, res) => res.redirect(301, "/"));
+router.get("/areas", (_req, res) => res.redirect(301, "/restaurants"));
 
 router.get("/download/qr.png", (req, res, next) => {
   downloadInstallQr(req, res, next, "png");
@@ -92,7 +103,7 @@ router.get("/download/qr.svg", (req, res, next) => {
 router.get("/restaurant-partner", (req, res) => {
   renderSeoPage(req, res, "pages/restaurants", "restaurants", {
     faqs: faqs.restaurants,
-    breadcrumbs: [{ name: "Restaurants", path: "/restaurants" }],
+    breadcrumbs: [{ name: "Restaurant partner", path: "/restaurant-partner" }],
     viewData: {
       benefits: restaurantBenefits,
       faqs: faqs.restaurants,
@@ -138,15 +149,25 @@ router.get("/privacy-policy", (req, res) => {
   });
 });
 
-router.get("/areas", (req, res) => {
-  const seo = buildAreasIndexSeo(req, getSettings(res));
-  res.render("pages/areas", {
-    title: seo.title,
-    description: seo.description,
-    seo,
-    areas: getSettings(res).serviceAreas || [],
-  });
-});
+
+// Keep canonical links and regional search terms in the page metadata.
+function areaViewData(area, seo) {
+  const searches = getAreaPopularSearches(area);
+  const cuisines = getAreaCuisines(area);
+  function displayLabels(items) {
+    const labels = items.map(item => item
+      .replace(/নেত্রকো[নণ]া(?:য়|য়|র)?|netr[ao]\s*kona/gi, "")
+      .replaceAll(area.name, "").replace(/\s+/g, " ").trim());
+    return [...new Set(labels.filter(Boolean))];
+  }
+  return {
+    area,
+    baseAreaPath: getAreaCanonicalPath(area.name),
+    seo: { ...seo, keywords: [seo.keywords, ...searches, ...cuisines].join(", ") },
+    cuisines: displayLabels(cuisines),
+    popularSearches: displayLabels(searches),
+  };
+}
 
 router.get("/areas/:slug/restaurants", async (req, res, next) => {
   const area = findServiceAreaBySlug(getSettings(res), req.params.slug);
@@ -156,12 +177,9 @@ router.get("/areas/:slug/restaurants", async (req, res, next) => {
   res.render("pages/area-intent", {
     title: seo.title,
     description: seo.description,
-    seo,
-    area,
+    ...areaViewData(area, seo),
     intent: "restaurants",
     restaurants,
-    cuisines: getAreaCuisines(area),
-    popularSearches: getAreaPopularSearches(area),
   });
 });
 
@@ -172,12 +190,9 @@ router.get("/areas/:slug/restaurant-partner", (req, res, next) => {
   res.render("pages/area-intent", {
     title: seo.title,
     description: seo.description,
-    seo,
-    area,
+    ...areaViewData(area, seo),
     intent: "partner",
     restaurants: [],
-    cuisines: getAreaCuisines(area),
-    popularSearches: getAreaPopularSearches(area),
   });
 });
 
@@ -188,12 +203,9 @@ router.get("/areas/:slug/riders", (req, res, next) => {
   res.render("pages/area-intent", {
     title: seo.title,
     description: seo.description,
-    seo,
-    area,
+    ...areaViewData(area, seo),
     intent: "riders",
     restaurants: [],
-    cuisines: getAreaCuisines(area),
-    popularSearches: getAreaPopularSearches(area),
   });
 });
 
@@ -204,10 +216,7 @@ router.get("/areas/:slug", (req, res, next) => {
   res.render("pages/area", {
     title: seo.title,
     description: seo.description,
-    seo,
-    area,
-    cuisines: getAreaCuisines(area),
-    popularSearches: getAreaPopularSearches(area),
+    ...areaViewData(area, seo),
   });
 });
 

@@ -1,6 +1,7 @@
 const express = require("express");
 const { backendRequest } = require("../services/customer-api.service");
-const { buildPageSeo } = require("../services/seo.service");
+const { netrakonaGuide, storefrontSeo } = require("../services/storefront-seo.service");
+const menuRenderer = import("../../public/js/restaurant-view.mjs");
 const { getAreaRestaurants } = require("../services/website-api.service");
 const router = express.Router();
 const cardRenderer = import("../../public/js/restaurant-card.mjs");
@@ -35,15 +36,16 @@ async function render(req, res, next) {
       loadError = error.message;
     }
     const page = req.params.id ? "restaurant" : req.path === "/checkout" ? "checkout" : req.path.startsWith("/orders") || req.path === "/payment-return" ? "orders" : "home";
-    const name = restaurantData?.restaurant?.name;
-    const seo = buildPageSeo(req, res.locals.websiteSettings, "home", {
-      canonicalPath: req.path,
-      ...(name ? { title: `${name} — মেনু ও অর্ডার | Foodbela`, description: restaurantData.restaurant.description || `${name}-এর মেনু দেখুন ও Foodbela দিয়ে খাবার অর্ডার করুন।` } : {}),
-      noindex: page === "checkout" || page === "orders" || Boolean(loadError),
-    });
+    const settings = res.locals.websiteSettings;
+    const localGuide = page === "home" ? netrakonaGuide(settings) : null;
+    const restaurants = [...new Map([...(catalog?.items || []), ...(discovery?.featuredRestaurants || []),
+      ...(discovery?.nearbyRestaurants || []), ...(discovery?.discoverNewRestaurants || [])]
+      .filter(r => r._id && r.name).map(r => [r._id, r])).values()];
+    const seo = storefrontSeo(req, settings, { page, restaurantData, restaurants, localGuide, loadError });
+    const { restaurantView } = await menuRenderer;
     res.set("Cache-Control", "private, no-store");
     const { restaurantCard } = await cardRenderer;
-    res.render("pages/storefront", { seo, page, restaurantData, discovery, catalog, restaurantCard, loadError, title: seo.title, description: seo.description });
+    res.render("pages/storefront", { seo, page, restaurantData, restaurantView, restaurants, localGuide, restaurantCard, loadError, title: seo.title, description: seo.description });
   } catch (error) { next(error); }
 }
 router.get(["/", "/restaurants", "/restaurants/:id", "/checkout", "/orders", "/orders/:orderId", "/payment-return"], render);

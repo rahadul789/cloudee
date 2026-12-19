@@ -1,8 +1,21 @@
 import { escapeHtml as h, safeImage } from './storefront-domain.mjs';
+import { clock, distanceLabel, restaurantMedia, star } from './restaurant-media.mjs';
 
-export function restaurantCard(restaurant) {
+const deliveryTruck = `<svg class="bela-icon delivery-truck" viewBox="0 0 24 24" aria-hidden="true">
+  <path d="M3 6V4.5h11v12H9m-4 0H3v-2M14 8h4.5l3.5 4.5v4h-2m-4 0h-2M1 9h7m-6 3h4"/>
+  <circle cx="7" cy="17" r="2.25"/><circle cx="18" cy="17" r="2.25"/>
+</svg>`;
+
+function homeImage(restaurant) {
+  const url = safeImage(restaurant.coverImage?.url) || safeImage(restaurant.logo?.url);
+  return url ? `<img src="${h(url)}" alt="${h(restaurant.name)}" loading="lazy" decoding="async">` : "";
+}
+
+export function restaurantCard(restaurant, { home = false } = {}) {
   const closed = restaurant.availability ? restaurant.availability.isOpen === false : restaurant.isOpen === false;
-  const imageUrl = safeImage(restaurant.coverImage?.url || restaurant.logo?.url);
+  const { images, mark } = home ? { images: homeImage(restaurant), mark: "" } : restaurantMedia(restaurant);
+  const distance = distanceLabel(restaurant.distanceKm);
+  const cuisine = (restaurant.cuisineTypes || []).join(" · ");
   const availability = restaurant.availability || {};
   let opensAt = availability.opensAtLabel || '';
   if (!opensAt && Number.isFinite(availability.opensAtEpochMs)) {
@@ -12,13 +25,23 @@ export function restaurantCard(restaurant) {
   const prepTime = Number(restaurant.preparationTimeMinutes);
   return `<a class="restaurant-card${closed ? ' is-closed' : ''}" href="/restaurants/${encodeURIComponent(restaurant._id)}">
     <div class="restaurant-media">
-      ${imageUrl ? `<img src="${h(imageUrl)}" alt="${h(restaurant.name)}" loading="lazy" decoding="async">` : '<div class="restaurant-placeholder" aria-hidden="true"><svg viewBox="0 0 80 64"><path d="M8 48h64M13 42a27 27 0 0 1 54 0H13ZM40 15V8m-5 0h10M25 55h30M22 33l7-8" stroke-linecap="round" stroke-linejoin="round"/></svg></div>'}
-      ${prepTime > 0 ? `<span class="prep-time">◷ ${h(prepTime)} মিনিট</span>` : ''}
+      ${images}
+      ${mark}
       ${restaurant.offerLabel ? `<span class="restaurant-offer"><span aria-hidden="true">✦</span> ${h(restaurant.offerLabel)}</span>` : ''}
       ${closed ? `<div class="closed-overlay"><strong>সাময়িকভাবে বন্ধ</strong>${opensAt ? `<span>খুলবে: ${h(opensAt)}</span>` : '<span>আবার চালু হলে অর্ডার করতে পারবেন</span>'}</div>` : ''}
     </div>
-    <div class="restaurant-info"><h3>${h(restaurant.name)}</h3><p>${h((restaurant.cuisineTypes || []).join(' · '))}</p>
-      <div class="meta-row">${rating > 0 ? `<span class="restaurant-rating"><span aria-hidden="true">★</span> ${h(rating.toFixed(1))} <small>(${h(restaurant.reviewCount || 0)})</small></span>` : '<span class="restaurant-rating">নতুন রেস্টুরেন্ট</span>'}<span class="delivery-charge"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17a3 3 0 1 0 0 .01M19 17a3 3 0 1 0 0 .01M5 17h8l3-8h-5l-2 4H5M14 5h3l2 7M3 9h5"/></svg> ডেলিভারি ৳20</span></div>
+    <div class="restaurant-info">
+      <div class="restaurant-name">
+        <h3>${h(restaurant.name)}</h3>
+        ${rating > 0 ? `<span class="restaurant-rating">${home ? '<span aria-hidden="true">★</span>' : star} ${rating.toFixed(1)}${restaurant.reviewCount ? ` <small>(${h(restaurant.reviewCount)})</small>` : ""}</span>` : '<span class="restaurant-rating is-new">নতুন</span>'}
+      </div>
+      ${home && cuisine ? `<p>${h(cuisine)}</p>` : ""}
+      <div class="meta-row">
+        ${!home && cuisine ? `<span class="card-cuisine" title="${h(cuisine)}">${h(cuisine)}</span>` : ""}
+        ${prepTime > 0 ? `<span class="prep-time">${clock}${h(prepTime)} মিনিট</span>` : ""}
+        <span class="delivery-charge">${deliveryTruck} ডেলিভারি ৳20</span>
+        ${home ? '<svg viewBox="0 0 24 24" class="bela-icon visit-restaurant" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>' : distance ? `<span class="card-distance">${h(distance)}</span>` : ""}
+      </div>
     </div>
   </a>`;
 }

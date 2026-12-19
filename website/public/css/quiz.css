@@ -2,7 +2,7 @@
   --amber: #ffb84c;
   --amber-deep: #ff9f2e;
   --amber-soft: #fff4e2;
-  --ink: #1a1a1a;
+  --ink: #111111;
   --muted: #6b6f76;
   --line: #ececee;
   --card: #ffffff;
@@ -15,22 +15,24 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 body {
-  background: radial-gradient(120% 60% at 50% 0%, #ffe2b3 0%, var(--bg) 60%) fixed, var(--bg);
+  background: linear-gradient(-3deg, #fff4e0 66%, var(--amber) 66% 68%, var(--ink) 68%) fixed;
   color: var(--ink);
-  font-family: "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Manrope", "Anek Bangla", system-ui, -apple-system, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
 }
 .qz { max-width: 480px; margin: 0 auto; padding: 14px 16px 48px; }
-.qz-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-.qz-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: var(--ink); text-decoration: none; font-size: 17px; }
-.qz-brand img { border-radius: 8px; }
-.qz-chip { background: var(--ink); color: var(--amber); font-weight: 800; font-size: 13px; padding: 6px 12px; border-radius: 999px; }
+.qz-top { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 24px; }
+.qz-brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; color: white; text-decoration: none; font-size: 23px; }
+.qz-brand img { border-radius: 50%; }
+.qz-chip { background: var(--amber); color: var(--ink); font-weight: 800; font-size: 13px; padding: 6px 12px; border-radius: 999px; }
 .qz-card {
   background: var(--card);
   border-radius: 24px;
   padding: 22px 18px;
-  box-shadow: 0 10px 30px rgba(120, 72, 0, 0.12);
+  border: 1.5px solid var(--ink);
+  box-shadow: 4px 6px 0 var(--ink);
+  overflow-wrap: anywhere;
   margin-bottom: 14px;
   animation: qz-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
 }

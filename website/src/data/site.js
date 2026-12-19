@@ -7,7 +7,6 @@ const site = {
     { label: "Home", href: "/" },
     { label: "Restaurants", href: "/restaurants" },
     { label: "Riders", href: "/riders" },
-    { label: "Service Areas", href: "/areas" },
     { label: "About", href: "/about" },
     { label: "Contact", href: "/contact" },
   ],

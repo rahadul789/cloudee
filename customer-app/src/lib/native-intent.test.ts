@@ -4,6 +4,8 @@ describe("Foodbela website App Links", () => {
     expect(redirectSystemPath({ path: "https://foodbela.com/", initial: true })).toBe("/(tabs)");
   });
   it("keeps restaurant/order IDs and query parameters", () => {
+    expect(redirectSystemPath({ path: "https://foodbela.com/restaurants?search=pizza", initial: true })).toBe("/(tabs)/browse?search=pizza");
+    expect(redirectSystemPath({ path: "https://foodbela.com/download", initial: true })).toBe("/(tabs)");
     expect(redirectSystemPath({ path: "https://foodbela.com/restaurants/abc?source=web", initial: false })).toBe("/restaurants/abc?source=web");
     expect(redirectSystemPath({ path: "https://foodbela.com/orders/order_123", initial: true })).toBe("/orders/order_123");
   });

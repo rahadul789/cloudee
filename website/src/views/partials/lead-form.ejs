@@ -30,12 +30,10 @@
   <% if (type !== "contact") { %>
     <label>
       <span data-i18n="formArea">শহর বা এলাকা</span>
-      <select name="area" autocomplete="address-level2" required>
-        <option value="" data-i18n="formChooseArea">একটি সার্ভিস এলাকা বেছে নিন</option>
-        <% selectableAreas.forEach((area) => { %>
-          <option value="<%= area.name %>"><%= area.name %></option>
-        <% }) %>
-      </select>
+      <input type="text" name="area" autocomplete="address-level2" required maxlength="120"
+        placeholder="শহর বা এলাকার নাম লিখুন" data-i18n-placeholder="formChooseArea"
+        list="<%= type %>-areas" data-areas="<%= JSON.stringify(selectableAreas.map(area => area.name)) %>" />
+      <datalist id="<%= type %>-areas"></datalist>
     </label>
   <% } %>
 

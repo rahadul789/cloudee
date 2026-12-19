@@ -4,19 +4,19 @@
 
 `/` ও `/restaurants` এখন কাস্টমারের storefront। `/restaurants/:id`-তে বাস্তব মেনু, variants/add-ons ও কার্ট; `/checkout`-এ login, delivery address, voucher, backend quote, optional fees ও Cash/bKash; `/orders` ও `/orders/:id`-তে একই customer backend-এর অর্ডার এবং status polling আছে।
 
-প্রথমবার লোকেশন প্যানেল খোলে। ইউজার GPS permission দিতে পারেন, ম্যাপে ট্যাপ/পিন drag করতে পারেন অথবা coordinates লিখতে পারেন। ডেলিভারির লিখিত ঠিকানা অবশ্যই নিশ্চিত করতে হবে; automatic address autocomplete/reverse geocoding যুক্ত করা হয়নি। Logged-in customer সংরক্ষিত ঠিকানা বাছাই করতে পারেন। Coverage এবং final order validation backend করে।
+ডেলিভারি লোকেশন নির্ধারণের জন্য ব্রাউজারে লোকেশনের অনুমতি দিন অথবা লগইন করে সংরক্ষিত ঠিকানা বেছে নিন। ম্যাপে পিনটি স্থির থাকে। ডেলিভারির লিখিত ঠিকানা নিশ্চিত করতে হবে। ঠিকানার লেখা বা নির্দেশনা পরিবর্তন করলে পিনের অবস্থান বদলায় না। কভারেজ ও অর্ডার যাচাই করে ব্যাকএন্ড।
 
 অ্যাপের মতো এক রেস্টুরেন্টের কার্ট থাকে; অন্য রেস্টুরেন্টে পরিবর্তনের আগে confirmation হয়। কার্ট এই browser-এ সংরক্ষিত; app/web cart synchronization যোগ হয়নি। Customer account ও orders একই backend-এর।
 
-পুরোনো প্রচারণার হোমপেজ `/foodbela`-তে, restaurant partnership `/restaurant-partner`-এ। About, rider, coverage, download, contact ও privacy পেজ আছে; footer-এ লিংক দেওয়া হয়েছে। পুরোনো `/restaurants#apply` external bookmark থাকলে নতুন `/restaurant-partner#apply` দিয়ে আপডেট করুন—URL fragment server-এ পাঠানো হয় না।
+পুরোনো `/foodbela` এখন `/` এবং `/areas` এখন `/restaurants`-এ 301 রিডাইরেক্ট করে। এলাকার নির্দিষ্ট ডেলিভারি ও রেস্টুরেন্টের তথ্য `/areas/:slug`-এর অধীনে আছে। `/restaurant-partner` থেকে পার্টনারশিপের ফর্ম পাওয়া যাবে।
 
 ## একই জোনভিত্তিক CMS
 
 Browser-এর নির্বাচিত latitude/longitude `/shop-api/home` হয়ে existing `/customer/discovery/home`-এ যায়। Backend service-zone resolution ও `applyServiceAreaHomeCmsOverride` ব্যবহার করে; ওয়েব নিজে zone নির্বাচন বা CMS merge করে না।
 
-বর্তমান হোমপেজে শুধু CMS-এর ছবিসহ deals/campaigns, food categories ও মূল restaurant list দেখানো হয়। Featured, personal offers, how-to-order, poll ও promotional modal ব্যবহারকারীর নির্দেশে হোম থেকে সরানো হয়েছে। Sidebar দিয়ে sorting, open/offer filter এবং cuisine search করা যায়। HTML text ও CMS routes sanitize করা হয়। Recognized app routes ওয়েবের equivalent-এ যায়; অপরিচিত route নিরাপদে restaurant catalog-এ যায়। Native push delivery বা app-এর পুরো visual parity এখানে নেই।
+বর্তমান হোমপেজে শুধু CMS-এর ছবিসহ deals/campaigns, food categories ও মূল restaurant list দেখানো হয়। Featured, personal offers, how-to-order, poll ও promotional modal ব্যবহারকারীর নির্দেশে হোম থেকে সরানো হয়েছে। সার্চ বারের পাশে থাকা অপশন দিয়ে sorting, open/offer filter এবং cuisine search করা যায়। HTML text ও CMS routes sanitize করা হয়। Recognized app routes ওয়েবের equivalent-এ যায়; অপরিচিত route নিরাপদে restaurant catalog-এ যায়। Native push delivery বা app-এর পুরো visual parity এখানে নেই।
 
-Live Foodbela branding অনুযায়ী `#ffb84c`, `#ffe05a`, `#f85b8a`, Outfit ও Noto Sans Bengali ব্যবহার করা হয়। Restaurant cards-এ প্রদর্শিত delivery charge ব্যবহারকারীর নির্দেশে `৳20`; checkout-এর প্রকৃত হিসাব existing backend quote থেকেই আসে। বন্ধ restaurant-এর ছবিতে dark overlay ও backend-এ পাওয়া reopening time দেখানো হয়, future-order button নেই। একই card renderer server HTML ও browser list-এ ব্যবহার হয়।
+বাংলা লেখায় Anek Bangla ও ইংরেজিতে Manrope ব্যবহার করা হয়। ফন্ট ও লাইসেন্স `website/public/fonts`-এ আছে। রেস্টুরেন্ট কার্ডে ডেলিভারি চার্জ ৳20 দেখানো হয়। চেকআউটে ব্যাকএন্ডের হিসাব প্রযোজ্য। সার্ভার ও ব্রাউজার একই কোড দিয়ে রেস্টুরেন্টের কার্ড ও মেনু তৈরি করে।
 
 CMS-এর impression/click events-এর বিদ্যমান API ব্যবহার হয়। Backend-এর বর্তমান event schema zone ID গ্রহণ করে না; নতুন zone-wise web analytics dashboard তৈরি হয়নি।
 
@@ -53,11 +53,11 @@ Docker Compose এই তিনটি website configuration ও backend return o
 
 ## Android App Links
 
-Customer Expo config এবং বর্তমান Android manifest-এ `https://foodbela.com/`, `/restaurants/*`, `/orders/*` intent filters যোগ হয়েছে। `app/+native-intent.tsx` website root-কে app tabs-এ এবং valid restaurant/order URL-কে সংশ্লিষ্ট screen-এ নেয়। Payment-return ও marketing URLs app-এর জন্য claim করা হয়নি।
+Customer Expo config-এ `https://foodbela.com/`, `/restaurants`, `/restaurants/*`, `/orders/*` এবং `/download`-এর Android App Links আছে। রেস্টুরেন্ট তালিকা অ্যাপের Browse ট্যাবে যায়। পেমেন্ট থেকে ফেরার লিংক ওয়েবসাইটেই খোলে।
 
 `ANDROID_APP_LINK_SHA256`-তে Play Console-এর **App signing** fingerprint দিন; upload/debug certificate দিয়ে Play build verification হবে না। Fingerprint না দিলে `/.well-known/assetlinks.json` 503 দেয়—কাল্পনিক certificate প্রকাশ হয় না। Website ও app নতুন build publish হওয়ার পর verification পরীক্ষা করতে হবে। Native directory regenerate করলে Expo config থেকে filters পুনরায় তৈরি হবে।
 
-Android visitor-এর জন্য intent button আছে: installed app অথবা Play Store fallback। Browser-এ typed URL থেকে কোনো gesture ছাড়া app/store launch নিশ্চিত করা হয় না। Facebook in-app browser-সহ বাস্তব browser testing বাকি।
+Android থেকে সরাসরি হোম, ডাউনলোড, রেস্টুরেন্টের তালিকা বা মেনু খুললে প্রতি সেশনে একবার অ্যাপ খোলার চেষ্টা হয়। অ্যাপ না থাকলে intent-এ Play Store লিংক দেওয়া আছে। ব্রাউজার নিজে থেকে অ্যাপ খোলার অনুমতি না দিলে ব্যানারের বোতাম ব্যবহার করা যায়। `?web=1` দিলে ওই সেশনে ওয়েবেই থাকা যায়।
 
 ## পরীক্ষা
 

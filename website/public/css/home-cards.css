@@ -1,0 +1,47 @@
+.restaurant-grid { gap: 24px; }
+.restaurant-card {
+  display: flex; flex-direction: column; min-width: 0; overflow: hidden;
+  background: white; border: 1px solid #ebe9e5; border-radius: 22px; box-shadow: 0 3px 12px #23190806;
+  transition: transform .3s var(--pop), box-shadow .3s, border-color .3s;
+}
+.restaurant-card .restaurant-media {
+  aspect-ratio: 1.95; min-height: 148px; border: 0; border-radius: 0;
+  background: var(--brand-soft) url('/images/serving-dish.svg') center / auto 48% no-repeat;
+}
+.restaurant-media > img { object-fit: cover; background: var(--brand-soft); transition: transform .55s var(--pop); }
+.restaurant-media .closed-overlay {
+  background: linear-gradient(transparent 15%, #0d0a05d9); justify-content: end; align-items: start;
+  padding: 16px 20px; gap: 1px; text-align: left; text-shadow: 0 1px 4px #0009;
+}
+.closed-overlay strong { display: flex; align-items: center; gap: 9px; font-size: 1.06rem; }
+.closed-overlay strong::before { content: ""; background: var(--brand); height: 8px; width: 8px; border-radius: 50%; }
+.closed-overlay span { font-size: .9rem; }
+.restaurant-info { flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 16px 18px 18px; }
+.restaurant-name { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.restaurant-name h3 { margin: 0; font-weight: 700; letter-spacing: -.015em; font-size: 1.26rem; }
+.restaurant-rating { padding: 3px 9px; background: var(--brand-soft); border-radius: 10px; font-size: .9rem; white-space: nowrap; color: var(--muted); gap: 5px; }
+.restaurant-rating > span { line-height: 1; color: #af6300; }
+.restaurant-info p { font-size: .94rem; margin: 0 0 8px; }
+.restaurant-info .meta-row { margin-top: auto; padding-top: 12px; border-top: 1px solid #f0efed; justify-content: flex-start; gap: 14px; flex-wrap: wrap; }
+.meta-row .prep-time, .meta-row .delivery-charge { display: inline-flex; align-items: center; gap: 5px; font-size: .9rem; font-weight: 500; color: #484848; }
+.prep-time .bela-icon { width: 17px; height: 17px; }
+.visit-restaurant { margin-left: auto; background: #f6f6f6; border-radius: 50%; width: 32px; height: 32px; padding: 7px; transition: transform .3s var(--pop), background .25s; }
+.restaurant-card:focus-visible .visit-restaurant { background: var(--brand); }
+@media (hover:hover) {
+  .restaurant-card:hover { transform: translateY(-4px); border-color: #eddabc; box-shadow: 0 14px 34px #42260217; }
+  .restaurant-card:hover .restaurant-media img { transform: scale(1.045); }
+  .restaurant-card:hover .visit-restaurant { background: var(--brand); transform: rotate(-35deg); }
+}
+@media (max-width:820px) {
+  .restaurant-info { padding: 14px; }
+}
+@media (max-width:760px) {
+  .restaurant-grid { gap: 20px 16px; }
+}
+@media (max-width:365px) {
+  .restaurant-info .meta-row { gap: 9px; }
+  .restaurant-rating { padding: 3px 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .restaurant-card:hover .restaurant-media img, .restaurant-card:hover .visit-restaurant { transform: none; }
+}

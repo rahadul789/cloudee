@@ -23,10 +23,8 @@
     <meta name="twitter:description" content="<%= description %>" />
     <meta name="twitter:image" content="<%= ogImageUrl %>" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;600;800&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="/css/quiz.css" />
+    <link rel="stylesheet" href="/css/fonts.css?v=2">
+    <link rel="stylesheet" href="/css/quiz.css?v=3" />
   </head>
   <body>
     <main class="qz">
@@ -37,14 +35,14 @@
 
       <% if (!quiz) { %>
         <section class="qz-card qz-center">
-          <img class="qz-bela" src="/images/bela-quiz.webp" alt="" width="140" height="140" />
+          <img class="qz-bela" src="/images/bela/mascot_error.png" alt="" width="140" height="140" />
           <h1>Quiz পাওয়া যায়নি 😕</h1>
           <p class="qz-muted">লিংকটা হয়তো ভুল, অথবা quiz-টা আর নেই।</p>
           <a class="qz-btn" href="<%= playStoreUrl %>">Foodbela অ্যাপে নিজের quiz বানাও</a>
         </section>
       <% } else if (quiz.status === "expired") { %>
         <section class="qz-card qz-center">
-          <img class="qz-bela" src="/images/bela-quiz.webp" alt="" width="140" height="140" />
+          <img class="qz-bela" src="/images/bela/mascot_no_orders.png" alt="" width="140" height="140" />
           <h1><%= quiz.ownerName %>-এর quiz-এর সময় শেষ ⏰</h1>
           <p class="qz-muted">ওকে বলো নতুন একটা বানাতে — অথবা তুমি নিজেই বানাও!</p>
           <a class="qz-btn" href="<%= playStoreUrl %>" data-make-own><%= (quiz.copy && quiz.copy.makeOwnButton) || "এবার তোমারটা বানাও →" %></a>

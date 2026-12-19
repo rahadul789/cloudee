@@ -1,0 +1,160 @@
+/* Shared discovery controls on the homepage and restaurant directory. */
+.discovery-layout { --tools-height: 84px; min-width: 0; }
+.discovery-tools {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto auto;
+  gap: 14px;
+  align-items: center;
+  position: sticky;
+  top: var(--shop-header-height);
+  z-index: 15;
+  padding: 14px 0;
+  background: #fff;
+  border-bottom: 1px solid #eee;
+  margin-bottom: 26px;
+}
+.discovery-tools::before {
+  content: ""; position: absolute; inset: -1px -16px 0; z-index: -1;
+  background: #fff;
+}
+#restaurant-section, .restaurant-card { scroll-margin-top: var(--tools-height); }
+.discovery-tools button, .filter-panel summary, #reset-filters, #coverage-note {
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: .975rem; font-weight: 600; line-height: 1.4;
+  border: 0; color: var(--ink); background: transparent; gap: 8px;
+  transition: background .2s, color .2s, box-shadow .2s;
+}
+.discovery-tools .bela-icon { width: 19px; height: 19px; stroke-width: 1.85; }
+.search-box {
+  align-items: center; gap: 6px; height: 56px; padding: 5px 5px 5px 20px; margin: 0;
+  width: 100%; max-width: none; min-width: 0;
+  background: #f6f6f6; border: 1px solid #eaeaea; border-radius: 18px;
+  box-shadow: none; transition: border-color .2s, background .2s, box-shadow .2s;
+}
+.search-box:focus-within { background: white; border-color: var(--brand-pressed); box-shadow: 0 0 0 4px #ffb84c30; }
+.search-box input { padding: 0; outline: none; font-size: 1.05rem; width: 100%; }
+.search-box input::placeholder { color: #646569; opacity: 1; }
+.search-box button[type=submit] { border-radius: 13px; height: 100%; padding: 0 22px; background: var(--brand); }
+.search-box .search-clear { padding: 0; color: var(--ink); }
+#restaurant-filter { display: flex; padding: 5px; background: #f6f6f6; border-radius: 18px; }
+#restaurant-filter button, .filter-panel summary {
+  border-radius: 13px; white-space: nowrap; height: 46px; padding: 0 clamp(12px,1.3vw,22px);
+}
+#restaurant-filter button[aria-pressed=true] { color: white; background: var(--ink); box-shadow: 0 3px 8px #0002; }
+#restaurant-filter button[aria-pressed=true] svg { color: var(--brand); }
+#restaurant-filter i { width: 8px; height: 8px; border-radius: 50%; background: #29b570; box-shadow: 0 0 0 3px #29b57024; }
+.filter-panel { position: relative; }
+.filter-panel > summary {
+  display: flex; height: 54px; border: 1px solid #ddd; border-radius: 17px; cursor: pointer; list-style: none;
+}
+.filter-panel > summary::-webkit-details-marker { display: none; }
+.filter-panel summary .bela-icon:last-child { width: 16px; transition: transform .24s; }
+.filter-panel[open] summary .bela-icon:last-child { transform: rotate(180deg); }
+.filter-panel:is([open], .has-sort) summary { background: var(--brand-soft); border-color: var(--brand); }
+.sort-options {
+  background: white; border: 1px solid var(--line); box-shadow: 0 12px 36px #1510081f;
+  border-radius: 20px; padding: 7px; position: absolute; top: calc(100% + 9px); right: 0;
+  width: min(250px, 88vw); max-height: calc(100dvh - var(--shop-header-height) - 162px); overflow: auto;
+  scroll-margin-bottom: 85px; animation: rise-in .2s var(--pop);
+}
+.sort-options button { padding: 13px; width: 100%; justify-content: flex-start; gap: 12px; border-radius: 13px; }
+.sort-options button svg:last-child { visibility: hidden; margin-left: auto; }
+.sort-options button[aria-pressed=true] { background: var(--brand-soft); }
+.sort-options button[aria-pressed=true] svg:last-child { visibility: visible; stroke-width: 2.5; }
+.discovery-tools :focus-visible:not(input) { outline-offset: 1px; }
+
+/* Keep navigation above the images so it never covers a dish. */
+.favourite-cuisines { position: relative; margin: 0 0 28px; }
+.favourite-cuisines h2, .daily-deals h2, #restaurant-title {
+  margin: 0; font-size: clamp(1.38rem,2vw,1.85rem); line-height: 1.4; font-weight: 700; letter-spacing: -.02em;
+}
+.favourite-cuisines h2 { min-height: 40px; padding-right: 92px; display: flex; align-items: center; }
+.daily-deals h2 { margin-bottom: 16px; }
+.favourite-cuisines .category-scroll-shell { position: static; padding: 0; }
+.favourite-cuisines .category-scroll-arrow {
+  inset: 0 0 auto auto; width: 38px; height: 38px; transform: none;
+  background: #f5f5f5; box-shadow: none; border: none; color: var(--ink);
+}
+.favourite-cuisines .scroll-left { right: 46px; }
+.cms-categories { gap: clamp(8px,1.25vw,22px); padding: 14px 0 4px; scroll-snap-type: x proximity; }
+.category-chip {
+  --disc: clamp(76px,6.6vw,100px);
+  min-width: calc(var(--disc) + 22px); flex: 0 0 auto; scroll-snap-align: start;
+  flex-direction: column; border: 0; gap: 10px; padding: 5px;
+  background: none; color: var(--ink); font-size: .95rem; font-weight: 600;
+}
+.category-chip:focus-visible { outline-offset: -2px; }
+.category-chip img, .category-fallback {
+  height: var(--disc); width: var(--disc); border-radius: 50%; object-fit: cover;
+  box-shadow: 0 0 0 3px white, 0 0 0 4px #f0eeeb, 0 6px 12px #34200c0c;
+  transition: transform .35s var(--pop), box-shadow .3s;
+}
+.category-chip > span:last-child { padding: 3px 10px; border-radius: 12px; transition: background .2s; }
+.category-chip[aria-pressed=true] > span:last-child { background: var(--brand); }
+.category-chip[aria-pressed=true] :is(img, .category-fallback) { box-shadow: 0 0 0 3px white, 0 0 0 6px var(--brand); }
+
+#restaurant-section .section-heading { margin: 0 0 4px; gap: 10px; flex-wrap: wrap; }
+#result-count { border-radius: 12px; padding: 2px 10px; font-weight: 600; font-size: .95rem; background: var(--brand-soft); }
+#reset-filters { background: var(--brand-soft); padding: 7px 14px; border-radius: 16px; font-size: .9rem; }
+#coverage-note { justify-content: start; text-align: left; color: var(--muted); font-size: .95rem; font-weight: 500; padding: 4px 0; margin-bottom: 18px; }
+#coverage-note .bela-icon { width: 17px; height: 17px; }
+#coverage-note span { max-width: min(70vw,480px); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.restaurant-card:active { transform: scale(.99); }
+@media (hover:hover) {
+  .search-box button[type=submit]:hover, #reset-filters:hover { background: var(--brand-pressed); }
+  #restaurant-filter button[aria-pressed=false]:hover, .sort-options button[aria-pressed=false]:hover, .filter-panel summary:hover { background: #ecebe9; }
+  #coverage-note:hover { color: var(--ink); }
+  .category-chip:hover :is(img,.category-fallback) { transform: translateY(-3px) scale(1.055); box-shadow: 0 0 0 3px white, 0 0 0 5px var(--brand), 0 9px 17px #78460024; }
+}
+@media (max-width:980px) {
+  .discovery-tools { gap: 8px; }
+  .search-box button[type=submit] { padding: 0 13px; }
+  .search-box button[type=submit] span { display: none; }
+  #restaurant-filter button { padding: 0 12px; }
+}
+@media (max-width:820px) {
+  .discovery-layout { --tools-height: 122px; }
+  .discovery-tools { grid-template-columns: minmax(0,1fr) auto; padding: 10px 0; margin-bottom: 14px; }
+  #restaurant-filter { grid-row: 2; grid-column: 1/-1; padding: 3px; border-radius: 14px; }
+  #restaurant-filter button { flex: 1; height: 38px; font-size: .9rem; padding: 0 4px; border-radius: 11px; }
+  #restaurant-filter svg { width: 16px; }
+  .filter-panel > summary { height: 48px; width: 48px; border-radius: 15px; }
+  .filter-panel summary span, .filter-panel summary .bela-icon:last-child { display: none; }
+  .search-box { height: 48px; border-radius: 15px; padding: 4px 4px 4px 12px; gap: 3px; }
+  .search-box input { font-size: 1rem; }
+  .search-box button[type=submit] { padding: 0 10px; border-radius: 12px; }
+  .favourite-cuisines { margin-bottom: 14px; }
+  .category-chip { --disc: 64px; font-size: .86rem; min-width: 78px; gap: 8px; }
+  .category-chip > span:last-child { padding-inline: 5px; }
+  .cms-categories { gap: 6px; padding-top: 9px; }
+  #coverage-note { margin-bottom: 12px; }
+}
+@media (max-width: 640px) {
+  .restaurant-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 365px) {
+  #restaurant-filter button { gap: 5px; }
+  .restaurant-name h3 { font-size: 1.1rem; }
+  .restaurant-info .meta-row { font-size: .82rem; }
+  .restaurant-rating { gap: 3px; }
+  .favourite-cuisines h2 { font-size: 1.17rem; padding-right: 75px; }
+  .favourite-cuisines .category-scroll-arrow { width: 32px; height: 32px; top: 4px; }
+  .favourite-cuisines .scroll-left { right: 38px; }
+}
+@media (max-height: 520px) {
+  .discovery-tools { position: relative; top: 0; }
+  .discovery-layout { --tools-height: 0px; }
+  .sort-options { max-height: 45dvh; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .discovery-tools *, .category-chip *, .restaurant-card, .restaurant-card * { transition: none; animation: none; }
+  .restaurant-card:hover, .restaurant-card:hover .restaurant-media > .photo-main, .category-chip:hover :is(img,.category-fallback) { transform: none; }
+}
+
+.local-guide { display: grid; grid-template-columns: .9fr 1.1fr; gap: 6%; border-top: 1px solid var(--line); padding: clamp(32px,5vw,70px) 0; }
+.local-guide h2 { font-size: clamp(1.5rem, 2.8vw, 2.4rem); line-height: 1.32; margin: 0; }
+.local-guide p { color: var(--muted); margin: 10px 0 14px; }
+.local-guide a { color: #834b00; font-weight: 600; }
+.local-guide details { border-bottom: 1px solid var(--line); }
+.local-guide summary { font-size: 1.12rem; padding: 14px 0; cursor: pointer; font-weight: 600; }
+@media (max-width: 760px) { .local-guide { grid-template-columns: 1fr; gap: 18px; } }

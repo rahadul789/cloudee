@@ -65,6 +65,16 @@
             {
               "scheme": "https",
               "host": "foodbela.com",
+              "path": "/restaurants"
+            },
+            {
+              "scheme": "https",
+              "host": "foodbela.com",
+              "path": "/download"
+            },
+            {
+              "scheme": "https",
+              "host": "foodbela.com",
               "pathPrefix": "/restaurants/"
             },
             {
