@@ -1,5 +1,11 @@
 {
 	email {$ACME_EMAIL}
+
+	# Restora: restaurant domains get HTTPS on demand, but only after Restora
+	# confirms the domain belongs to one of its restaurants (stops certificate abuse).
+	on_demand_tls {
+		ask http://restora:4300/internal/tls-allowed
+	}
 }
 
 (api_proxy) {
@@ -38,4 +44,24 @@ admin.foodbela.com {
 	handle {
 		reverse_proxy admin-web:80
 	}
+}
+
+# ---------------------------------------------------------------------------
+# Restora (separate project in /opt/restora, container "restora" on this network)
+# ---------------------------------------------------------------------------
+
+# Restora super admin console
+admin.ranna.cloud {
+	encode zstd gzip
+	reverse_proxy restora:4300
+}
+
+# Every restaurant domain (hellofuska.com, ...). Keep this LAST: Caddy always
+# prefers an exact host above (all foodbela.com sites keep working as before).
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy restora:4300
 }
