@@ -23,3 +23,9 @@ logs
 # Debug crash dumps (never commit)
 customer-app/ota-crash.txt
 *ota-crash*.txt
+
+# Generated VPS env (real secrets) — keep on the server only
+deploy/vps.env.generated
+
+# Restora is its own repository (d:/cloudee/restora)
+restora/
