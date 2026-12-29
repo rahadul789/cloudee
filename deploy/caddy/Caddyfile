@@ -56,6 +56,19 @@ admin.ranna.cloud {
 	reverse_proxy restora:4300
 }
 
+# Restora's own website (product, pricing, free-trial form, terms / privacy)
+ranna.cloud, www.ranna.cloud {
+	encode zstd gzip
+	reverse_proxy restora:4300
+}
+
+# Restora STAGING (container "restora-staging", /opt/restora-staging): try a branch before it goes live.
+# Not indexed by Google (NOINDEX=1). A new demo restaurant on staging = add its <slug>.staging.ranna.cloud here.
+staging.ranna.cloud, hellofuska.staging.ranna.cloud, burgerbari.staging.ranna.cloud, spicehouse.staging.ranna.cloud {
+	encode zstd gzip
+	reverse_proxy restora-staging:4300
+}
+
 # Every restaurant domain (hellofuska.com, ...). Keep this LAST: Caddy always
 # prefers an exact host above (all foodbela.com sites keep working as before).
 https:// {
